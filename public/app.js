@@ -1,14 +1,16 @@
 'use strict';
 
-const MONTHS = [
-
-  'Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho',
-
-  'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'
-
-];
+const MONTHS = ['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
 
 const $ = s => document.querySelector(s);
+
+const TODAY = (() => {
+
+  const d = new Date();
+
+  return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0,10);
+
+})();
 
 let patients = [];
 
@@ -16,71 +18,125 @@ let selected = '';
 
 let view = 'painel';
 
-let year = '2026';
+let year = TODAY.slice(0,4);
 
-let month = '9';
+let month = String(Number(TODAY.slice(5,7))-1);
 
 let mark = 'tdo';
 
-const TODAY = (() => {
+const esc = s => String(s ?? '').replace(/[&<>"']/g,c=>({
 
-  const d = new Date();
+  '&':'&amp;',
 
-  const z = new Date(d.getTime() - d.getTimezoneOffset() * 60000);
+  '<':'&lt;',
 
-  return z.toISOString().slice(0, 10);
+  '>':'&gt;',
 
-})();
+  '"':'&quot;',
 
-const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({
-
-  '&': '&amp;',
-
-  '<': '&lt;',
-
-  '>': '&gt;',
-
-  '"': '&quot;',
-
-  "'": '&#39;'
+  "'":'&#39;'
 
 }[c]));
 
-const fmt = s => s ? s.split('-').reverse().join('/') : 'Não registrado';
+const fmt = s => /^\d{4}-\d{2}-\d{2}$/.test(String(s||''))
 
-const ym = () => `${year}-${String(+month + 1).padStart(2, '0')}`;
+  ? s.split('-').reverse().join('/')
 
-const p = () => patients.find(x => x.id === selected) || patients[0];
+  : 'Não registrado';
 
-async function api(url, options = {}) {
+const ym = () => `${year}-${String(+month+1).padStart(2,'0')}`;
 
-  const res = await fetch(url, {
+const arr = v => Array.isArray(v) ? v : [];
 
-    credentials: 'same-origin',
+const p = () => patients.find(x=>x.id===selected) || patients[0];
 
-    headers: { 'Content-Type': 'application/json' },
+const last = a => arr(a).slice().sort(
+
+  (a,b)=>String(b.date||'').localeCompare(String(a.date||''))
+
+)[0];
+
+const sorted = a => arr(a).slice().sort(
+
+  (a,b)=>String(b.date||'').localeCompare(String(a.date||''))
+
+);
+
+const finished = x => x.phase === 'Encerrado' || x.status === 'Encerrado';
+
+const active = () => patients.filter(x=>!finished(x));
+
+const closed = () => patients.filter(finished);
+
+function datePlusMonths(start,n) {
+
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(start||'')) return '';
+
+  const [y,m,d] = start.split('-').map(Number);
+
+  const v = new Date(Date.UTC(y,m-1+n,1));
+
+  const end = new Date(Date.UTC(
+
+    v.getUTCFullYear(),
+
+    v.getUTCMonth()+1,
+
+    0
+
+  )).getUTCDate();
+
+  v.setUTCDate(Math.min(d,end));
+
+  return v.toISOString().slice(0,10);
+
+}
+
+const endDate = x => x.expectedEnd || datePlusMonths(x.start,6);
+
+const nextVisit = x => arr(x.visits)
+
+  .filter(v=>v.status==='Agendada' && v.date>=TODAY)
+
+  .sort((a,b)=>String(a.date).localeCompare(String(b.date)))[0];
+
+const line = (label,value) =>
+
+  `<div class="line"><span>${esc(label)}</span><b>${esc(value ?? 'Não informado')}</b></div>`;
+
+const button = (label,target) =>
+
+  `<button type="button" data-view="${target}">${label}</button>`;
+
+async function api(url,options={}) {
+
+  const res = await fetch(url,{
+
+    credentials:'same-origin',
+
+    headers:{'Content-Type':'application/json'},
 
     ...options
 
   });
 
-  if (res.status === 401) {
+  if(res.status===401) {
 
-    $('#app').hidden = true;
+    $('#app').hidden=true;
 
-    $('#login').hidden = false;
+    $('#login').hidden=false;
 
-    throw Error('Faça login novamente');
-
-  }
-
-  const j = await res.json();
-
-  if (!res.ok) {
-
-    throw Error(j.error || 'Falha na operação');
+    throw Error('Sessão expirada. Faça login novamente.');
 
   }
+
+  const j = await res.json().catch(()=>({
+
+    error:'Resposta inválida do servidor'
+
+  }));
+
+  if(!res.ok) throw Error(j.error||'Falha na operação');
 
   return j;
 
@@ -90,9 +146,9 @@ async function refresh() {
 
   patients = await api('/api/patients');
 
-  if (!patients.find(x => x.id === selected)) {
+  if(!patients.some(x=>x.id===selected)) {
 
-    selected = patients[0]?.id || '';
+    selected=patients[0]?.id||'';
 
   }
 
@@ -100,17 +156,17 @@ async function refresh() {
 
 }
 
-async function save(changes) {
+async function save(patch) {
 
-  const x = p();
+  const x=p();
 
-  if (!x) return;
+  if(!x) throw Error('Selecione um paciente');
 
-  await api(`/api/patients/${x.id}`, {
+  await api(`/api/patients/${encodeURIComponent(x.id)}`,{
 
-    method: 'PUT',
+    method:'PUT',
 
-    body: JSON.stringify(changes)
+    body:JSON.stringify(patch)
 
   });
 
@@ -118,85 +174,89 @@ async function save(changes) {
 
 }
 
-const last = arr => [...(arr || [])]
+async function safe(fn) {
 
-  .sort((a, b) => b.date.localeCompare(a.date))[0];
+  try {
+
+    await fn();
+
+  } catch(e) {
+
+    alert(e.message||'Não foi possível concluir a operação');
+
+  }
+
+}
 
 function alerts(x) {
 
-  let out = [];
+  const out=[];
 
-  const m = ym();
+  const m=ym();
 
-  if (
+  if(finished(x)) return out;
 
-    m <= '2026-10' &&
-
-    m >= '2026-09' &&
+  if(
 
     x.start &&
 
-    m >= x.start.slice(0, 7) &&
+    m>=x.start.slice(0,7) &&
 
-    !(x.bks || []).some(e => e.date.startsWith(m))
+    m<=TODAY.slice(0,7) &&
 
-  ) {
-
-    out.push('BK mensal sem registro, verificar indicação e coleta');
-
-  }
-
-  if (
-
-    Object.entries(x.dayRecords || {})
-
-      .some(([d, v]) => d.startsWith(m) && v === 'falta')
+    !arr(x.bks).some(e=>String(e.date||'').startsWith(m))
 
   ) {
 
-    out.push('Falta de medicação registrada');
+    out.push('Sem BK registrado neste mês. Conferir indicação e coleta.');
 
   }
 
-  if (
+  if(Object.entries(x.dayRecords||{}).some(
 
-    (x.visits || [])
+    ([d,v])=>d.startsWith(m)&&v==='falta'
 
-      .some(v => v.date.startsWith(m) && v.status === 'Faltou')
+  )) {
 
-  ) {
-
-    out.push('Falta em consulta');
+    out.push('Falta de medicação registrada no mês.');
 
   }
 
-  const doses = Object.values(x.dayRecords || {})
+  if(arr(x.visits).some(
 
-    .filter(v => ['tdo', 'informada'].includes(v)).length;
+    v=>String(v.date||'').startsWith(m)&&v.status==='Faltou'
 
-  if (x.phase === 'Intensiva' && doses >= 60) {
+  )) {
 
-    out.push('Reavaliar fase: meta de referência registrada');
+    out.push('Falta em consulta registrada.');
 
   }
 
-  const bks = [...(x.bks || [])]
+  if(arr(x.visits).some(
 
-    .sort((a, b) => a.date.localeCompare(b.date));
+    v=>v.status==='Agendada'&&v.date<TODAY
 
-  if (
+  )) {
 
-    bks.some((b, i) =>
+    out.push('Consulta agendada com data passada: atualizar situação.');
 
-      b.result === 'Positivo' &&
+  }
 
-      bks.slice(0, i).some(k => k.result === 'Negativo')
+  const bks=arr(x.bks).slice().sort(
 
-    )
+    (a,b)=>String(a.date).localeCompare(String(b.date))
 
-  ) {
+  );
 
-    out.push('BK positivo após negativação: avaliação clínica');
+  if(bks.some((b,i)=>
+
+    b.result==='Positivo' &&
+
+    bks.slice(0,i).some(k=>k.result==='Negativo')
+
+  )) {
+
+    out.push('BK positivo após negativação: solicitar avaliação clínica.');
 
   }
 
@@ -206,27 +266,113 @@ function alerts(x) {
 
 function info(x) {
 
-  return `
+  const bk=last(x.bks);
 
-    <div class="line"><span>Início</span><b>${fmt(x.start)}</b></div>
+  const rx=last(x.rx);
 
-    <div class="line"><span>Fase</span><b>${esc(x.phase)}</b></div>
+  const v=nextVisit(x);
 
-    <div class="line"><span>Esquema</span><b>${esc(x.scheme)}</b></div>
+  return [
 
-    <div class="line"><span>Modalidade</span><b>${esc(x.mode)}</b></div>
+    line('Situação',finished(x)?'Tratamento encerrado':'Em acompanhamento'),
 
-    <div class="line"><span>Peso mais recente</span><b>${last(x.weightHistory)?.kg ? last(x.weightHistory).kg + ' kg' : 'Não informado'}</b></div>
+    line('Início do tratamento',fmt(x.start)),
 
-    <div class="line"><span>Último BK</span><b>${fmt(last(x.bks)?.date)}</b></div>
+    line(
 
-    <div class="line"><span>Próxima consulta</span><b>${fmt((x.visits || []).filter(v => v.status === 'Agendada').sort((a, b) => a.date.localeCompare(b.date))[0]?.date)}</b></div>
+      'Término previsto',
 
-  `;
+      fmt(endDate(x))+
+
+      (x.expectedEnd?'':' (estimativa de 6 meses; confirmar esquema)')
+
+    ),
+
+    line('Término efetivo',fmt(x.actualEnd)),
+
+    line('Fase',x.phase||'Não informada'),
+
+    line('Esquema',x.scheme||'Não informado'),
+
+    line('Modalidade',x.mode||'Não informado'),
+
+    line('Local de acompanhamento',x.careSite||'Não informado'),
+
+    line(
+
+      'Peso mais recente',
+
+      last(x.weightHistory)?.kg
+
+        ? `${last(x.weightHistory).kg} kg`
+
+        : 'Não informado'
+
+    ),
+
+    line(
+
+      'Último BK',
+
+      bk ? `${fmt(bk.date)} • ${bk.result||'Sem resultado'}` : 'Não registrado'
+
+    ),
+
+    line(
+
+      'Último raio X',
+
+      rx ? `${fmt(rx.date)} • ${rx.result||'Sem resultado'}` : 'Não registrado'
+
+    ),
+
+    line(
+
+      'BK no mês selecionado',
+
+      arr(x.bks).some(b=>String(b.date||'').startsWith(ym()))
+
+        ? 'Com registro'
+
+        : 'Sem registro'
+
+    ),
+
+    line(
+
+      'Raio X no mês selecionado',
+
+      arr(x.rx).some(r=>String(r.date||'').startsWith(ym()))
+
+        ? 'Com registro'
+
+        : 'Sem registro'
+
+    ),
+
+    line(
+
+      'Próxima consulta',
+
+      v ? `${fmt(v.date)} • ${v.kind||'Consulta'}` : 'Não agendada'
+
+    ),
+
+    line('SINAN',x.sinan||'Não informado'),
+
+    line('Prontuário',x.pront||'Não informado')
+
+  ].join('');
 
 }
 
 function panel() {
+
+  const a=active();
+
+  const c=closed();
+
+  const priority=a.filter(x=>alerts(x).length);
 
   return `
 
@@ -234,15 +380,35 @@ function panel() {
 
       <h2>Olá, profissional! 👋</h2>
 
-      <p>Veja as pendências e registre o cuidado de hoje.</p>
+      <p>Resumo do acompanhamento da tuberculose.</p>
 
     </div>
 
     <div class="grid">
 
-      <div class="tile">👥 Pacientes<strong>${patients.length}</strong></div>
+      <div class="tile">
 
-      <div class="tile">🚨 Com alertas<strong>${patients.filter(q => alerts(q).length).length}</strong></div>
+        👥 Em acompanhamento
+
+        <strong>${a.length}</strong>
+
+      </div>
+
+      <div class="tile">
+
+        🚨 Com alertas
+
+        <strong>${priority.length}</strong>
+
+      </div>
+
+      <div class="tile">
+
+        📁 Encerrados
+
+        <strong>${c.length}</strong>
+
+      </div>
 
     </div>
 
@@ -250,37 +416,59 @@ function panel() {
 
       <h2>Prioridades da equipe</h2>
 
-      ${patients.filter(q => alerts(q).length).map(q => `
+      ${priority.map(x=>`
 
         <div class="card">
 
-          <b>${esc(q.name)}</b>
+          <b>${esc(x.name)}</b>
 
-          ${alerts(q).map(a => `<div class="danger">⚠ ${esc(a)}</div>`).join('')}
+          ${alerts(x).map(t=>`
 
-          <button data-patient="${q.id}">Abrir ficha</button>
+            <div class="danger">⚠ ${esc(t)}</div>
+
+          `).join('')}
+
+          <button type="button" data-patient="${esc(x.id)}">
+
+            Abrir ficha
+
+          </button>
 
         </div>
 
-      `).join('') || '<p>Nenhum alerta identificado; conferir registros e indicação clínica.</p>'}
+      `).join('')||'<p>Nenhum alerta identificado. Conferir os registros e a indicação clínica.</p>'}
 
     </section>
 
     <section class="panel">
 
-      <h2>Pacientes cadastrados</h2>
+      <h2>Pacientes em acompanhamento</h2>
 
-      ${patients.map(q => `
+      ${a.map(x=>`
 
         <div class="line">
 
-          <b>${esc(q.name)}</b>
+          <b>${esc(x.name)}</b>
 
-          <button data-patient="${q.id}">Acompanhar</button>
+          <button type="button" data-patient="${esc(x.id)}">
+
+            Abrir painel
+
+          </button>
 
         </div>
 
-      `).join('') || '<p>Cadastre o primeiro paciente.</p>'}
+      `).join('')||'<p>Nenhum paciente ativo cadastrado.</p>'}
+
+    </section>
+
+    <section class="panel">
+
+      <h2>Arquivo de tratamentos encerrados</h2>
+
+      <p>${c.length} paciente(s) com histórico preservado no cadastro.</p>
+
+      ${button('Ver encerrados','encerrados')}
 
     </section>
 
@@ -294,19 +482,31 @@ function ficha(x) {
 
     <section class="panel">
 
-      <h2>${esc(x.name)}</h2>
+      <h2>👤 ${esc(x.name)}</h2>
 
-      ${alerts(x).map(a => `<div class="danger">⚠ ${esc(a)}</div>`).join('')}
+      ${finished(x)
+
+        ? '<p class="muted">Ficha de tratamento encerrado.</p>'
+
+        : ''}
+
+      ${alerts(x).map(a=>`
+
+        <div class="danger">⚠ ${esc(a)}</div>
+
+      `).join('')}
 
       ${info(x)}
 
       <div class="rowbtn">
 
-        <button data-view="tratamento">Editar tratamento</button>
+        ${button('Tratamento','tratamento')}
 
-        <button data-view="calendario">Calendário</button>
+        ${button('Exames','exames')}
 
-        <button data-view="exames">Exames</button>
+        ${button('Consultas','consultas')}
+
+        ${button('Histórico','historico')}
 
       </div>
 
@@ -314,11 +514,53 @@ function ficha(x) {
 
     <section class="panel">
 
-      <h2>Identificadores</h2>
+      <h2>Acompanhamento</h2>
 
-      <div class="line">SINAN: ${esc(x.sinan || 'Não informado')}</div>
+      <p>${esc(x.notes||'Nenhuma observação geral cadastrada.')}</p>
 
-      <div class="line">Prontuário: ${esc(x.pront || 'Não informado')}</div>
+      ${button('Editar acompanhamento','tratamento')}
+
+      ${button('TDO / Calendário','calendario')}
+
+    </section>
+
+  `;
+
+}
+
+function encerrados() {
+
+  const c=closed();
+
+  return `
+
+    <section class="panel">
+
+      <h2>📁 Tratamentos encerrados</h2>
+
+      <p>Os pacientes encerrados ficam separados dos ativos, sem excluir seu histórico.</p>
+
+      ${c.map(x=>`
+
+        <div class="card">
+
+          <b>${esc(x.name)}</b>
+
+          ${line('Início',fmt(x.start))}
+
+          ${line('Término',fmt(x.actualEnd))}
+
+          ${line('Desfecho',x.outcome||'Não informado')}
+
+          <button type="button" data-patient="${esc(x.id)}">
+
+            Consultar histórico
+
+          </button>
+
+        </div>
+
+      `).join('')||'<p>Nenhum tratamento encerrado.</p>'}
 
     </section>
 
@@ -328,31 +570,33 @@ function ficha(x) {
 
 function calendario(x) {
 
-  let first = (new Date(+year, +month, 1).getDay() + 6) % 7;
+  const first=(new Date(+year,+month,1).getDay()+6)%7;
 
-  let n = new Date(+year, +month + 1, 0).getDate();
+  const n=new Date(+year,+month+1,0).getDate();
 
-  let records = x.dayRecords || {};
+  const r=x.dayRecords||{};
 
-  let days = Array.from(
+  const days=Array.from(
 
-    { length: first },
+    {length:first},
 
-    () => '<div class="day blank"></div>'
+    ()=>'<div class="day blank"></div>'
 
   );
 
-  for (let i = 1; i <= n; i++) {
+  for(let i=1;i<=n;i++) {
 
-    const d = `${ym()}-${String(i).padStart(2, '0')}`;
+    const d=`${ym()}-${String(i).padStart(2,'0')}`;
 
-    const v = records[d] || '';
+    const v=r[d]||'';
 
     days.push(`
 
-      <button class="day ${esc(v)}" data-day="${d}" title="${esc(v || 'Sem registro')}">
+      <button type="button" class="day ${esc(v)}"
 
-        ${i}<br>${v === 'falta' ? '✕' : v ? '✓' : '·'}
+        data-day="${d}" title="${esc(v||'Sem registro')}">
+
+        ${i}<br>${v==='falta'?'✕':v?'✓':'·'}
 
       </button>
 
@@ -360,87 +604,95 @@ function calendario(x) {
 
   }
 
-  let rows = [];
+  const values=Object.entries(r)
 
-  for (let w = 0; w < Math.ceil((first + n) / 7); w++) {
+    .filter(([d])=>d.startsWith(ym()))
 
-    let dates = Array.from(
+    .map(([,v])=>v);
 
-      { length: 7 },
+  const weeks=Array.from(
 
-      (_, j) => w * 7 + j - first + 1
+    {length:Math.ceil((first+n)/7)},
 
-    ).filter(d => d >= 1 && d <= n);
+    (_,w)=>{
 
-    let vals = dates.map(
+      const vals=Array.from(
 
-      i => records[`${ym()}-${String(i).padStart(2, '0')}`]
+        {length:7},
 
-    );
+        (_,j)=>w*7+j-first+1
 
-    rows.push(`
+      )
 
-      <div class="line">
+      .filter(d=>d>=1&&d<=n)
 
-        <b>${w + 1}ª semana</b>
+      .map(d=>r[`${ym()}-${String(d).padStart(2,'0')}`]);
 
-        <span>
+      return line(
 
-          ${vals.filter(v => v === 'tdo' || v === 'presenca').length} presenças •
+        `${w+1}ª semana`,
 
-          ${vals.filter(v => v === 'falta').length} faltas •
+        `${vals.filter(v=>v==='tdo'||v==='presenca').length} presenças • `+
 
-          ${vals.filter(v => v === 'informada').length} informadas
+        `${vals.filter(v=>v==='falta').length} faltas • `+
 
-        </span>
+        `${vals.filter(v=>v==='informada').length} informadas`
 
-      </div>
+      );
 
-    `);
+    }
 
-  }
-
-  let mv = Object.entries(records)
-
-    .filter(([d]) => d.startsWith(ym()))
-
-    .map(([, v]) => v);
+  ).join('');
 
   return `
 
     <section class="panel">
 
-      <h2>Calendário • ${MONTHS[+month]} ${year}</h2>
+      <h2>TDO • ${MONTHS[+month]} ${year}</h2>
 
       <div class="grid">
 
-        <div class="tile">Presenças<strong>${mv.filter(v => v === 'tdo' || v === 'presenca').length}</strong></div>
+        <div class="tile">
 
-        <div class="tile">Faltas<strong>${mv.filter(v => v === 'falta').length}</strong></div>
+          Presenças
+
+          <strong>${values.filter(v=>v==='tdo'||v==='presenca').length}</strong>
+
+        </div>
+
+        <div class="tile">
+
+          Faltas
+
+          <strong>${values.filter(v=>v==='falta').length}</strong>
+
+        </div>
 
       </div>
 
-      <p>Escolha a situação e toque no dia. Clique novamente para desmarcar.</p>
+      <p>Selecione o tipo e toque no dia. Toque novamente para desmarcar.</p>
 
       <div class="choices">
 
         ${[
 
-          ['tdo', 'TDO observado'],
+          ['tdo','TDO observado'],
 
-          ['presenca', 'Compareceu'],
+          ['presenca','Compareceu'],
 
-          ['falta', 'Falta'],
+          ['falta','Falta'],
 
-          ['informada', 'Tomada informada'],
+          ['informada','Tomada informada'],
 
-          ['retirada', 'Retirada']
+          ['retirada','Retirada']
 
-        ].map(([v, l]) => `
+        ].map(([v,l])=>`
 
           <label>
 
-            <input type="radio" name="mark" value="${v}" ${mark === v ? 'checked' : ''}>
+            <input type="radio" name="mark" value="${v}"
+
+              ${mark===v?'checked':''}>
 
             ${l}
 
@@ -452,9 +704,9 @@ function calendario(x) {
 
       <div class="calendar">
 
-        ${['SEG', 'TER', 'QUA', 'QUI', 'SEX', 'SÁB', 'DOM']
+        ${['SEG','TER','QUA','QUI','SEX','SÁB','DOM']
 
-          .map(x => `<div class="dayhead">${x}</div>`).join('')}
+          .map(d=>`<div class="dayhead">${d}</div>`).join('')}
 
         ${days.join('')}
 
@@ -462,11 +714,11 @@ function calendario(x) {
 
       <h3>Resumo semanal</h3>
 
-      ${rows.join('')}
+      ${weeks}
 
       <p class="muted">
 
-        Sem registro não significa falta. A marcação de retirada não comprova tomada.
+        Sem registro não significa falta. Retirada não comprova tomada.
 
       </p>
 
@@ -478,35 +730,69 @@ function calendario(x) {
 
 function tratamento(x) {
 
+  const opts=(values,current)=>values.map(v=>`
+
+    <option value="${esc(v)}" ${v===current?'selected':''}>
+
+      ${esc(v)}
+
+    </option>
+
+  `).join('');
+
   return `
 
     <section class="panel">
 
-      <h2>Tratamento editável</h2>
+      <h2>Tratamento e acompanhamento</h2>
 
       <p class="warning">
 
-        Mudanças de esquema e fase devem representar decisão clínica já documentada.
-
-        Nenhuma alteração é automática.
+        Fase, esquema e encerramento devem refletir decisões clínicas documentadas.
 
       </p>
 
       <form id="treatmentForm">
 
-        <label>Data de início
+        <label>Início do tratamento
 
-          <input name="start" type="date" value="${esc(x.start)}">
+          <input type="date" name="start" value="${esc(x.start||'')}">
 
         </label>
+
+        <label>Data prevista do término
+
+          <input type="date" name="expectedEnd"
+
+            value="${esc(x.expectedEnd||'')}">
+
+        </label>
+
+        <p class="muted">
+
+          Sem data informada, a ficha mostra estimativa de seis meses,
+
+          que não substitui o planejamento clínico.
+
+        </p>
 
         <label>Fase
 
           <select name="phase">
 
-            ${['Não informada', 'Intensiva', 'Manutenção', 'Intensiva prolongada', 'Encerrado']
+            ${opts([
 
-              .map(v => `<option ${v === x.phase ? 'selected' : ''}>${v}</option>`).join('')}
+              'Não informada',
+
+              'Intensiva',
+
+              'Manutenção',
+
+              'Intensiva prolongada',
+
+              'Encerrado'
+
+            ],x.phase)}
 
           </select>
 
@@ -516,9 +802,19 @@ function tratamento(x) {
 
           <select name="scheme">
 
-            ${['Não informado', 'RHZE', 'RH', 'Individualizado', 'Suspenso por decisão clínica']
+            ${opts([
 
-              .map(v => `<option ${v === x.scheme ? 'selected' : ''}>${v}</option>`).join('')}
+              'Não informado',
+
+              'RHZE',
+
+              'RH',
+
+              'Individualizado',
+
+              'Suspenso por decisão clínica'
+
+            ],x.scheme)}
 
           </select>
 
@@ -528,9 +824,79 @@ function tratamento(x) {
 
           <select name="mode">
 
-            ${['Não informado', 'TDO presencial', 'TDO digital', 'Retirada semanal', 'Autoadministrado', 'Hospitalar']
+            ${opts([
 
-              .map(v => `<option ${v === x.mode ? 'selected' : ''}>${v}</option>`).join('')}
+              'Não informado',
+
+              'TDO presencial',
+
+              'TDO digital',
+
+              'Retirada semanal',
+
+              'Autoadministrado',
+
+              'Hospitalar'
+
+            ],x.mode)}
+
+          </select>
+
+        </label>
+
+        <label>Local de acompanhamento
+
+          <select name="careSite">
+
+            ${opts([
+
+              'Não informado',
+
+              'Somente UBS',
+
+              'UBS e Clemente Ferreira',
+
+              'Clemente Ferreira',
+
+              'Outro serviço'
+
+            ],x.careSite||'Não informado')}
+
+          </select>
+
+        </label>
+
+        <label>Data de encerramento efetivo
+
+          <input type="date" name="actualEnd"
+
+            max="${TODAY}" value="${esc(x.actualEnd||'')}">
+
+        </label>
+
+        <label>Desfecho
+
+          <select name="outcome">
+
+            ${opts([
+
+              'Não informado',
+
+              'Cura',
+
+              'Tratamento completo',
+
+              'Transferência',
+
+              'Mudança de diagnóstico',
+
+              'Óbito',
+
+              'Abandono',
+
+              'Outro'
+
+            ],x.outcome||'Não informado')}
 
           </select>
 
@@ -538,23 +904,37 @@ function tratamento(x) {
 
         <label>Peso atual (kg)
 
-          <input name="weight" type="number" step="0.1" min="1" placeholder="Ex.: 62.5">
+          <input type="number" name="weight"
+
+            min="1" max="400" step="0.1"
+
+            placeholder="Ex.: 62.5">
 
         </label>
 
-        <label>Data da pesagem
+        <label>Data da atualização
 
-          <input name="date" type="date" value="${TODAY}" max="${TODAY}">
+          <input type="date" name="date" required
 
-        </label>
-
-        <label>Justificativa / decisão clínica
-
-          <textarea name="notes" placeholder="Obrigatória quando fase ou esquema mudar"></textarea>
+            max="${TODAY}" value="${TODAY}">
 
         </label>
 
-        <button>Salvar alteração e histórico</button>
+        <label>Observações gerais
+
+          <textarea name="generalNotes">${esc(x.notes||'')}</textarea>
+
+        </label>
+
+        <label>Justificativa da alteração
+
+          <textarea name="reason"
+
+            placeholder="Obrigatória para mudança de fase, esquema ou encerramento"></textarea>
+
+        </label>
+
+        <button>Salvar tratamento</button>
 
       </form>
 
@@ -566,13 +946,39 @@ function tratamento(x) {
 
 function exames(x) {
 
+  const entries=[
+
+    ...arr(x.bks).map(v=>({...v,type:'BK'})),
+
+    ...arr(x.rx).map(v=>({...v,type:'Raio X'}))
+
+  ];
+
+  const bk=last(x.bks);
+
+  const rx=last(x.rx);
+
   return `
 
     <section class="panel">
 
       <h2>BK e raio X</h2>
 
-      <p>Último BK: ${fmt(last(x.bks)?.date)}</p>
+      ${line(
+
+        'Último BK',
+
+        bk?`${fmt(bk.date)} • ${bk.result}`:'Não registrado'
+
+      )}
+
+      ${line(
+
+        'Último raio X',
+
+        rx?`${fmt(rx.date)} • ${rx.result}`:'Não registrado'
+
+      )}
 
       <form id="examForm">
 
@@ -590,7 +996,9 @@ function exames(x) {
 
         <label>Data
 
-          <input name="date" type="date" required max="${TODAY}" value="${TODAY}">
+          <input name="date" type="date" required
+
+            max="${TODAY}" value="${TODAY}">
 
         </label>
 
@@ -622,11 +1030,19 @@ function exames(x) {
 
       </form>
 
-      ${(x.bks || []).slice().reverse().map(e => `
+      <h3>Histórico de exames</h3>
 
-        <div class="record">${fmt(e.date)} • BK: ${esc(e.result)}</div>
+      ${sorted(entries).map(e=>`
 
-      `).join('')}
+        <div class="record">
+
+          <b>${fmt(e.date)} • ${esc(e.type)}: ${esc(e.result)}</b>
+
+          ${e.notes?`<p>${esc(e.notes)}</p>`:''}
+
+        </div>
+
+      `).join('')||'<p>Nenhum exame registrado.</p>'}
 
     </section>
 
@@ -636,17 +1052,27 @@ function exames(x) {
 
 function consultas(x) {
 
+  const next=nextVisit(x);
+
   return `
 
     <section class="panel">
 
       <h2>Consultas e agenda</h2>
 
+      ${line(
+
+        'Próxima consulta',
+
+        next?`${fmt(next.date)} • ${next.kind}`:'Não agendada'
+
+      )}
+
       <form id="visitForm">
 
         <label>Data
 
-          <input type="date" required name="date">
+          <input type="date" name="date" required>
 
         </label>
 
@@ -678,11 +1104,13 @@ function consultas(x) {
 
             <option>Remarcada</option>
 
+            <option>Cancelada</option>
+
           </select>
 
         </label>
 
-        <label>Desfecho
+        <label>Desfecho / observações
 
           <textarea name="outcome"></textarea>
 
@@ -692,21 +1120,23 @@ function consultas(x) {
 
       </form>
 
-      ${(x.visits || []).slice()
+      <h3>Histórico de consultas</h3>
 
-        .sort((a, b) => b.date.localeCompare(a.date))
+      ${sorted(x.visits).map(v=>`
 
-        .map(v => `
+        <div class="record">
 
-          <div class="record">
+          <b>
 
             ${fmt(v.date)} • ${esc(v.kind)} • ${esc(v.status)}
 
-            <br>${esc(v.outcome)}
+          </b>
 
-          </div>
+          <p>${esc(v.outcome||'')}</p>
 
-        `).join('')}
+        </div>
+
+      `).join('')||'<p>Nenhuma consulta registrada.</p>'}
 
     </section>
 
@@ -716,27 +1146,67 @@ function consultas(x) {
 
 function historico(x) {
 
-  const items = [
+  const items=[
 
-    ...(x.events || []),
+    ...arr(x.events),
 
-    ...(x.weightHistory || []).map(v => ({
+    ...arr(x.weightHistory).map(v=>({
 
-      date: v.date,
+      date:v.date,
 
-      type: 'Peso',
+      type:'Peso',
 
-      detail: v.kg + ' kg'
+      detail:`${v.kg} kg ${v.notes||''}`
 
     })),
 
-    ...(x.phaseHistory || []).map(v => ({
+    ...arr(x.phaseHistory).map(v=>({
 
-      date: v.date,
+      date:v.date,
 
-      type: 'Mudança de fase',
+      type:'Mudança de fase',
 
-      detail: v.from + ' → ' + v.to + ' | ' + v.notes
+      detail:`${v.from} → ${v.to} | ${v.notes||''}`
+
+    })),
+
+    ...arr(x.bks).map(v=>({
+
+      date:v.date,
+
+      type:'BK',
+
+      detail:`${v.result} • ${v.notes||''}`
+
+    })),
+
+    ...arr(x.rx).map(v=>({
+
+      date:v.date,
+
+      type:'Raio X',
+
+      detail:`${v.result} • ${v.notes||''}`
+
+    })),
+
+    ...arr(x.visits).map(v=>({
+
+      date:v.date,
+
+      type:`Consulta ${v.kind||''}`,
+
+      detail:`${v.status||''} • ${v.outcome||''}`
+
+    })),
+
+    ...arr(x.pickups).map(v=>({
+
+      date:v.date,
+
+      type:'Retirada',
+
+      detail:`${v.quantity} doses • retorno ${fmt(v.returnDate)}`
 
     }))
 
@@ -746,21 +1216,21 @@ function historico(x) {
 
     <section class="panel">
 
-      <h2>Histórico evolutivo</h2>
+      <h2>Histórico completo</h2>
 
-      ${items.sort((a, b) => b.date.localeCompare(a.date))
+      <p>Registros de tratamento, exames, consultas, peso e retiradas.</p>
 
-        .map(e => `
+      ${sorted(items).map(e=>`
 
-          <div class="record">
+        <div class="record">
 
-            <b>${fmt(e.date)} • ${esc(e.type)}</b>
+          <b>${fmt(e.date)} • ${esc(e.type)}</b>
 
-            <br>${esc(e.detail)}
+          <p>${esc(e.detail||'')}</p>
 
-          </div>
+        </div>
 
-        `).join('') || '<p>Sem eventos adicionais.</p>'}
+      `).join('')||'<p>Sem registros adicionais.</p>'}
 
     </section>
 
@@ -784,7 +1254,7 @@ function retiradas(x) {
 
         </label>
 
-        <label>Quantidade de doses entregues
+        <label>Quantidade de doses
 
           <input type="number" name="quantity" min="1" required>
 
@@ -800,15 +1270,17 @@ function retiradas(x) {
 
       </form>
 
-      ${(x.pickups || []).map(v => `
+      ${sorted(x.pickups).map(v=>`
 
         <div class="record">
 
-          ${fmt(v.date)}: ${v.quantity} doses • Retorno ${fmt(v.returnDate)}
+          ${fmt(v.date)} • ${esc(v.quantity)} doses •
+
+          Retorno ${fmt(v.returnDate)}
 
         </div>
 
-      `).join('')}
+      `).join('')||'<p>Nenhuma retirada registrada.</p>'}
 
     </section>
 
@@ -818,21 +1290,19 @@ function retiradas(x) {
 
 function faltas(x) {
 
-  const r = x.dayRecords || {};
+  const r=x.dayRecords||{};
 
-  const dates = Object.keys(r).filter(d => r[d] === 'falta').sort();
+  const dates=Object.keys(r).filter(d=>r[d]==='falta').sort();
 
-  const pairs = dates.filter(d => {
+  const pairs=dates.filter(d=>{
 
-    const previous = new Date(d + 'T12:00:00Z');
+    const prev=new Date(`${d}T12:00:00Z`);
 
-    previous.setUTCDate(previous.getUTCDate() - 1);
+    prev.setUTCDate(prev.getUTCDate()-1);
 
-    return r[previous.toISOString().slice(0, 10)] === 'falta';
+    return r[prev.toISOString().slice(0,10)]==='falta';
 
   });
-
-  const events = x.contacts || [];
 
   return `
 
@@ -842,37 +1312,45 @@ function faltas(x) {
 
       <div class="grid">
 
-        <div class="tile">Dias de falta<strong>${dates.length}</strong></div>
+        <div class="tile">
 
-        <div class="tile">Pares consecutivos<strong>${pairs.length}</strong></div>
+          Faltas registradas
+
+          <strong>${dates.length}</strong>
+
+        </div>
+
+        <div class="tile">
+
+          Pares consecutivos
+
+          <strong>${pairs.length}</strong>
+
+        </div>
 
       </div>
 
       ${pairs.length
 
-        ? '<div class="danger">Há faltas em dias consecutivos. Avaliar busca ativa, sem esperar obrigatoriamente dois dias.</div>'
+        ? '<div class="danger">Há faltas consecutivas. Avaliar busca ativa conforme protocolo.</div>'
 
         : ''}
 
-      ${dates.slice().reverse().map(d => `
+      ${dates.slice().reverse().map(d=>
 
-        <div class="line">
+        line('Falta de medicação',fmt(d))
 
-          <span>Falta de medicação</span>
+      ).join('')||'<p>Nenhuma falta registrada.</p>'}
 
-          <b>${fmt(d)}</b>
-
-        </div>
-
-      `).join('') || '<p>Nenhuma falta de medicação registrada.</p>'}
-
-      <h3>Registrar contato ou providência</h3>
+      <h3>Registrar providência</h3>
 
       <form id="contactForm">
 
         <label>Data
 
-          <input type="date" name="date" required max="${TODAY}" value="${TODAY}">
+          <input type="date" name="date" required
+
+            max="${TODAY}" value="${TODAY}">
 
         </label>
 
@@ -886,7 +1364,7 @@ function faltas(x) {
 
             <option>Contato com ACS/equipe</option>
 
-            <option>Solicitação de vaga zero (não enviada)</option>
+            <option>Contato com serviço de referência</option>
 
             <option>Outro</option>
 
@@ -900,23 +1378,23 @@ function faltas(x) {
 
         </label>
 
-        <button>Salvar providência no histórico</button>
+        <button>Salvar providência</button>
 
       </form>
 
-      <h3>Histórico de contatos</h3>
+      <h3>Contatos anteriores</h3>
 
-      ${events.slice().reverse().map(e => `
+      ${sorted(x.contacts).map(e=>`
 
         <div class="record">
 
           <b>${fmt(e.date)} • ${esc(e.type)}</b>
 
-          <br>${esc(e.detail)}
+          <p>${esc(e.detail)}</p>
 
         </div>
 
-      `).join('') || '<p class="muted">Nenhuma busca ativa registrada.</p>'}
+      `).join('')||'<p>Nenhum contato registrado.</p>'}
 
     </section>
 
@@ -970,33 +1448,29 @@ function newPatient() {
 
 function render() {
 
-  if ($('#app').hidden) return;
+  if($('#app').hidden) return;
 
-  $('#patient').innerHTML = patients.map(q => `
+  $('#patient').innerHTML=patients.map(x=>`
 
-    <option value="${q.id}" ${q.id === selected ? 'selected' : ''}>
+    <option value="${esc(x.id)}" ${x.id===selected?'selected':''}>
 
-      ${esc(q.name)}
+      ${esc(x.name)}${finished(x)?' (encerrado)':''}
 
     </option>
 
-  `).join('') || '<option>Sem pacientes</option>';
+  `).join('')||'<option value="">Sem pacientes</option>';
 
-  $('#year').value = year;
+  $('#year').value=year;
 
-  $('#month').value = month;
+  $('#month').value=month;
 
-  document.querySelectorAll('nav button').forEach(b => {
+  document.querySelectorAll('nav button').forEach(b=>{
 
-    b.classList.toggle('active', b.dataset.view === view);
+    b.classList.toggle('active',b.dataset.view===view);
 
   });
 
-  const x = p();
-
-  // Correção: a aba "exames" usa a função "exams".
-
-  const screens = {
+  const screens={
 
     ficha,
 
@@ -1004,7 +1478,7 @@ function render() {
 
     tratamento,
 
-    exames: exams,
+    exames,
 
     consultas,
 
@@ -1016,61 +1490,73 @@ function render() {
 
   };
 
-  let html = view === 'novo'
+  try {
 
-    ? newPatient()
+    const x=p();
 
-    : view === 'painel'
+    $('#content').innerHTML=
 
-      ? panel()
+      view==='novo'
 
-      : x
+        ? newPatient()
 
-        ? (screens[view] || ficha)(x)
+        : view==='painel'
 
-        : '<section class="panel">Cadastre um paciente para começar.</section>';
+          ? panel()
 
-  $('#content').innerHTML = html;
+          : view==='encerrados'
+
+            ? encerrados()
+
+            : x
+
+              ? (screens[view]||ficha)(x)
+
+              : `<section class="panel">
+
+                   <h2>Nenhum paciente selecionado</h2>
+
+                   <p>Cadastre um paciente para começar.</p>
+
+                 </section>`;
+
+  } catch(e) {
+
+    console.error('Erro ao montar tela',e);
+
+    $('#content').innerHTML=`
+
+      <section class="panel">
+
+        <h2>Não foi possível exibir esta aba</h2>
+
+        <p>${esc(e.message)}</p>
+
+        <button type="button" data-view="painel">
+
+          Voltar ao painel
+
+        </button>
+
+      </section>
+
+    `;
+
+  }
 
   bind();
 
 }
 
-async function safe(fn) {
-
-  try {
-
-    await fn();
-
-  } catch (e) {
-
-    alert(e.message);
-
-  }
-
-}
-
 function bind() {
 
-  document.querySelectorAll('[data-patient]').forEach(b => {
+  document.querySelectorAll('[data-patient]').forEach(b=>{
 
-    b.onclick = () => {
+    b.onclick=()=>{
 
-      selected = b.dataset.patient;
+      selected=b.dataset.patient;
 
-      view = 'ficha';
-
-      render();
-
-    };
-
-  });
-
-  document.querySelectorAll('#content [data-view]').forEach(b => {
-
-    b.onclick = () => {
-
-      view = b.dataset.view;
+      view='ficha';
 
       render();
 
@@ -1078,369 +1564,363 @@ function bind() {
 
   });
 
-  document.querySelectorAll('[name=mark]').forEach(b => {
+  document.querySelectorAll('#content [data-view]').forEach(b=>{
 
-    b.onchange = () => mark = b.value;
+    b.onclick=()=>{
+
+      view=b.dataset.view;
+
+      render();
+
+    };
 
   });
 
-  document.querySelectorAll('[data-day]').forEach(b => {
+  document.querySelectorAll('[name=mark]').forEach(b=>{
 
-    b.onclick = () => safe(async () => {
+    b.onchange=()=>{
 
-      const dayRecords = { ...(p().dayRecords || {}) };
+      mark=b.value;
 
-      const d = b.dataset.day;
+    };
 
-      dayRecords[d] = dayRecords[d] === mark ? '' : mark;
+  });
 
-      await save({ dayRecords });
+  document.querySelectorAll('[data-day]').forEach(b=>{
+
+    b.onclick=()=>safe(async()=>{
+
+      const r={...(p().dayRecords||{})};
+
+      const d=b.dataset.day;
+
+      r[d]=r[d]===mark?'':mark;
+
+      await save({dayRecords:r});
 
     });
 
   });
 
-  const newForm = $('#newPatientForm');
+  const n=$('#newPatientForm');
 
-  if (newForm) {
+  if(n) n.onsubmit=e=>{
 
-    newForm.onsubmit = e => {
+    e.preventDefault();
 
-      e.preventDefault();
+    safe(async()=>{
 
-      safe(async () => {
+      const o=Object.fromEntries(new FormData(n));
 
-        const o = Object.fromEntries(new FormData(newForm));
+      const created=await api('/api/patients',{
 
-        const created = await api('/api/patients', {
+        method:'POST',
 
-          method: 'POST',
-
-          body: JSON.stringify(o)
-
-        });
-
-        selected = created.id;
-
-        view = 'ficha';
-
-        await refresh();
+        body:JSON.stringify(o)
 
       });
 
-    };
+      selected=created.id;
 
-  }
+      view='ficha';
 
-  const t = $('#treatmentForm');
+      await refresh();
 
-  if (t) {
+    });
 
-    t.onsubmit = e => {
+  };
 
-      e.preventDefault();
+  const t=$('#treatmentForm');
 
-      safe(async () => {
+  if(t) t.onsubmit=e=>{
 
-        const x = p();
+    e.preventDefault();
 
-        const o = Object.fromEntries(new FormData(t));
+    safe(async()=>{
 
-        if (
+      const x=p();
 
-          (o.phase !== x.phase || o.scheme !== x.scheme) &&
+      const o=Object.fromEntries(new FormData(t));
 
-          !o.notes.trim()
+      const changed=
 
-        ) {
+        o.phase!==x.phase ||
 
-          throw Error('Registre justificativa e decisão clínica');
+        o.scheme!==x.scheme ||
 
-        }
+        (o.phase==='Encerrado'&&!finished(x));
 
-        const patch = {
+      if(changed&&!o.reason.trim()) {
 
-          start: o.start,
+        throw Error('Informe a justificativa clínica da alteração.');
 
-          phase: o.phase,
+      }
 
-          scheme: o.scheme,
+      if(o.phase==='Encerrado'&&!o.actualEnd) {
 
-          mode: o.mode,
+        throw Error('Informe a data efetiva de encerramento.');
 
-          phaseHistory: x.phaseHistory || [],
+      }
 
-          weightHistory: x.weightHistory || [],
+      if(o.actualEnd>TODAY) {
 
-          events: x.events || []
+        throw Error('Data de encerramento futura não é permitida.');
 
-        };
+      }
 
-        if (o.phase !== x.phase) {
+      const patch={
 
-          patch.phaseHistory = [
+        start:o.start,
 
-            ...patch.phaseHistory,
+        expectedEnd:o.expectedEnd,
 
-            {
+        phase:o.phase,
 
-              date: o.date,
+        scheme:o.scheme,
 
-              from: x.phase,
+        mode:o.mode,
 
-              to: o.phase,
+        careSite:o.careSite,
 
-              notes: o.notes
+        actualEnd:o.phase==='Encerrado'?o.actualEnd:'',
 
-            }
+        outcome:o.phase==='Encerrado'?o.outcome:'Não informado',
 
-          ];
+        notes:o.generalNotes,
 
-        }
+        phaseHistory:arr(x.phaseHistory),
 
-        if (+o.weight > 0) {
+        weightHistory:arr(x.weightHistory),
 
-          patch.weightHistory = [
+        events:arr(x.events)
 
-            ...patch.weightHistory,
+      };
 
-            {
+      if(o.phase!==x.phase) {
 
-              date: o.date,
+        patch.phaseHistory.push({
 
-              kg: +o.weight,
+          date:o.date,
 
-              notes: o.notes
+          from:x.phase||'Não informada',
 
-            }
+          to:o.phase,
 
-          ];
+          notes:o.reason
 
-        }
+        });
 
-        patch.events = [
+      }
 
-          ...patch.events,
+      if(+o.weight>0) {
+
+        patch.weightHistory.push({
+
+          date:o.date,
+
+          kg:+o.weight,
+
+          notes:o.reason
+
+        });
+
+      }
+
+      patch.events.push({
+
+        date:o.date,
+
+        type:o.phase==='Encerrado'
+
+          ? 'Encerramento de tratamento'
+
+          : 'Atualização de tratamento',
+
+        detail:o.reason||'Dados de acompanhamento atualizados'
+
+      });
+
+      await save(patch);
+
+      view='ficha';
+
+      render();
+
+    });
+
+  };
+
+  const f=$('#examForm');
+
+  if(f) f.onsubmit=e=>{
+
+    e.preventDefault();
+
+    safe(async()=>{
+
+      const x=p();
+
+      const o=Object.fromEntries(new FormData(f));
+
+      if(o.date>TODAY) {
+
+        throw Error('Data futura não permitida');
+
+      }
+
+      const entry={
+
+        date:o.date,
+
+        result:o.result,
+
+        notes:o.notes
+
+      };
+
+      await save(
+
+        o.type==='bk'
+
+          ? {bks:[...arr(x.bks),entry]}
+
+          : {rx:[...arr(x.rx),entry]}
+
+      );
+
+    });
+
+  };
+
+  const v=$('#visitForm');
+
+  if(v) v.onsubmit=e=>{
+
+    e.preventDefault();
+
+    safe(async()=>{
+
+      const x=p();
+
+      const o=Object.fromEntries(new FormData(v));
+
+      await save({
+
+        visits:[...arr(x.visits),o]
+
+      });
+
+    });
+
+  };
+
+  const c=$('#contactForm');
+
+  if(c) c.onsubmit=e=>{
+
+    e.preventDefault();
+
+    safe(async()=>{
+
+      const x=p();
+
+      const o=Object.fromEntries(new FormData(c));
+
+      await save({
+
+        contacts:[...arr(x.contacts),o],
+
+        events:[
+
+          ...arr(x.events),
 
           {
 
-            date: o.date,
+            date:o.date,
 
-            type: 'Alteração de tratamento',
+            type:o.type,
 
-            detail: o.notes || 'Atualização de cadastro'
+            detail:o.detail
 
           }
 
-        ];
-
-        await save(patch);
-
-        view = 'ficha';
-
-        render();
+        ]
 
       });
 
-    };
+    });
 
-  }
+  };
 
-  const f = $('#examForm');
+  const r=$('#pickupForm');
 
-  if (f) {
+  if(r) r.onsubmit=e=>{
 
-    f.onsubmit = e => {
+    e.preventDefault();
 
-      e.preventDefault();
+    safe(async()=>{
 
-      safe(async () => {
+      const x=p();
 
-        const x = p();
+      const o=Object.fromEntries(new FormData(r));
 
-        const o = Object.fromEntries(new FormData(f));
+      if(o.date>TODAY||o.returnDate<=o.date) {
 
-        if (o.date > TODAY) {
+        throw Error('Verifique as datas');
 
-          throw Error('Data futura');
+      }
 
-        }
+      await save({
 
-        const entry = {
+        pickups:[
 
-          date: o.date,
+          ...arr(x.pickups),
 
-          result: o.result,
+          {
 
-          notes: o.notes
+            ...o,
 
-        };
+            quantity:+o.quantity
 
-        await save(
+          }
 
-          o.type === 'bk'
-
-            ? { bks: [...(x.bks || []), entry] }
-
-            : { rx: [...(x.rx || []), entry] }
-
-        );
-
-        render();
+        ]
 
       });
 
-    };
+    });
 
-  }
-
-  const v = $('#visitForm');
-
-  if (v) {
-
-    v.onsubmit = e => {
-
-      e.preventDefault();
-
-      safe(async () => {
-
-        const x = p();
-
-        const o = Object.fromEntries(new FormData(v));
-
-        await save({
-
-          visits: [...(x.visits || []), o]
-
-        });
-
-        render();
-
-      });
-
-    };
-
-  }
-
-  const fc = $('#contactForm');
-
-  if (fc) {
-
-    fc.onsubmit = e => {
-
-      e.preventDefault();
-
-      safe(async () => {
-
-        const x = p();
-
-        const o = Object.fromEntries(new FormData(fc));
-
-        await save({
-
-          contacts: [...(x.contacts || []), o],
-
-          events: [
-
-            ...(x.events || []),
-
-            {
-
-              date: o.date,
-
-              type: o.type,
-
-              detail: o.detail
-
-            }
-
-          ]
-
-        });
-
-        render();
-
-      });
-
-    };
-
-  }
-
-  const f2 = $('#pickupForm');
-
-  if (f2) {
-
-    f2.onsubmit = e => {
-
-      e.preventDefault();
-
-      safe(async () => {
-
-        const x = p();
-
-        const o = Object.fromEntries(new FormData(f2));
-
-        if (o.date > TODAY || o.returnDate <= o.date) {
-
-          throw Error('Datas inválidas');
-
-        }
-
-        await save({
-
-          pickups: [
-
-            ...(x.pickups || []),
-
-            {
-
-              ...o,
-
-              quantity: +o.quantity
-
-            }
-
-          ]
-
-        });
-
-        render();
-
-      });
-
-    };
-
-  }
+  };
 
 }
 
-$('#loginForm').onsubmit = e => {
+$('#loginForm').onsubmit=e=>{
 
   e.preventDefault();
 
-  safe(async () => {
+  safe(async()=>{
 
-    await api('/api/login', {
+    await api('/api/login',{
 
-      method: 'POST',
+      method:'POST',
 
-      body: JSON.stringify({
+      body:JSON.stringify({
 
-        username: $('#username').value,
+        username:$('#username').value,
 
-        password: $('#password').value
+        password:$('#password').value
 
       })
 
     });
 
-    $('#login').hidden = true;
+    $('#login').hidden=true;
 
-    $('#app').hidden = false;
+    $('#app').hidden=false;
 
-    $('#logout').hidden = false;
+    $('#logout').hidden=false;
 
-    $('#password').value = '';
+    $('#password').value='';
 
     await refresh();
 
@@ -1448,41 +1928,41 @@ $('#loginForm').onsubmit = e => {
 
 };
 
-$('#logout').onclick = () => safe(async () => {
+$('#logout').onclick=()=>safe(async()=>{
 
-  await api('/api/logout', { method: 'POST' });
+  await api('/api/logout',{method:'POST'});
 
-  $('#app').hidden = true;
+  $('#app').hidden=true;
 
-  $('#login').hidden = false;
+  $('#login').hidden=false;
 
-  $('#logout').hidden = true;
+  $('#logout').hidden=true;
 
 });
 
-$('#new').onclick = () => {
+$('#new').onclick=()=>{
 
-  view = 'novo';
-
-  render();
-
-};
-
-$('#patient').onchange = e => {
-
-  selected = e.target.value;
-
-  view = 'ficha';
+  view='novo';
 
   render();
 
 };
 
-document.querySelectorAll('nav button').forEach(b => {
+$('#patient').onchange=e=>{
 
-  b.onclick = () => {
+  selected=e.target.value;
 
-    view = b.dataset.view;
+  view='ficha';
+
+  render();
+
+};
+
+document.querySelectorAll('nav button').forEach(b=>{
+
+  b.onclick=()=>{
+
+    view=b.dataset.view;
 
     render();
 
@@ -1490,40 +1970,40 @@ document.querySelectorAll('nav button').forEach(b => {
 
 });
 
-$('#year').onchange = e => {
+$('#year').onchange=e=>{
 
-  year = e.target.value;
-
-  render();
-
-};
-
-$('#month').onchange = e => {
-
-  month = e.target.value;
+  year=e.target.value;
 
   render();
 
 };
 
-$('#month').innerHTML = MONTHS.map(
+$('#month').onchange=e=>{
 
-  (m, i) => `<option value="${i}">${m}</option>`
+  month=e.target.value;
+
+  render();
+
+};
+
+$('#month').innerHTML=MONTHS.map(
+
+  (m,i)=>`<option value="${i}">${m}</option>`
 
 ).join('');
 
 api('/api/me')
 
-  .then(() => {
+  .then(()=>{
 
-    $('#login').hidden = true;
+    $('#login').hidden=true;
 
-    $('#app').hidden = false;
+    $('#app').hidden=false;
 
-    $('#logout').hidden = false;
+    $('#logout').hidden=false;
 
     return refresh();
 
   })
 
-  .catch(() => {});
+  .catch(()=>{});
