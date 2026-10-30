@@ -564,7 +564,7 @@ function tratamento(x) {
 
 }
 
-function exams(x) {
+function exames(x) {
 
   return `
 
