@@ -1,9 +1,10 @@
 
 'use strict';
 
-/* TB EM DIA
-   Interface de desenvolvimento.
-   Utilizar somente pacientes fictícios.
+/*
+ TB EM DIA | INTERFACE V3
+ Protótipo para dados fictícios.
+ Mantém as rotas existentes do servidor.
 */
 
 const $ = s => document.querySelector(s);
@@ -33,11 +34,8 @@ const esc = v => String(v ?? '').replace(
 );
 
 const arr = v => Array.isArray(v) ? v : [];
-
 const obj = v =>
-  v && typeof v === 'object' && !Array.isArray(v)
-    ? v
-    : {};
+  v && typeof v === 'object' && !Array.isArray(v) ? v : {};
 
 const fmt = d =>
   /^\d{4}-\d{2}-\d{2}$/.test(String(d || ''))
@@ -70,26 +68,19 @@ const patient = () =>
 function state(x) {
   if (x.status === 'Encerrado' || x.phase === 'Encerrado')
     return 'Encerrado';
-
   if (x.status === 'Abandono') return 'Abandono';
   if (x.status === 'Pausado') return 'Pausado';
-
   if (x.phase === 'Manutenção') return 'Manutenção';
-
   if (
     x.phase === 'Intensiva' ||
     x.phase === 'Intensiva prolongada'
   ) return 'Intensiva';
-
   return 'Não informada';
 }
 
 function nextVisit(x) {
   return arr(x.visits)
-    .filter(v =>
-      v.status === 'Agendada' &&
-      v.date >= today()
-    )
+    .filter(v => v.status === 'Agendada' && v.date >= today())
     .sort((a, b) => a.date.localeCompare(b.date))[0];
 }
 
@@ -97,12 +88,8 @@ function field(name, label, type = 'text', value = '', extra = '') {
   return `
     <label class="tb-field">
       ${esc(label)}
-      <input
-        name="${esc(name)}"
-        type="${esc(type)}"
-        value="${esc(value)}"
-        ${extra}
-      >
+      <input name="${esc(name)}" type="${esc(type)}"
+        value="${esc(value)}" ${extra}>
     </label>
   `;
 }
@@ -113,10 +100,8 @@ function choice(name, label, options, value) {
       ${esc(label)}
       <select name="${esc(name)}">
         ${options.map(v => `
-          <option
-            value="${esc(v)}"
-            ${v === value ? 'selected' : ''}
-          >${esc(v)}</option>
+          <option value="${esc(v)}"
+            ${v === value ? 'selected' : ''}>${esc(v)}</option>
         `).join('')}
       </select>
     </label>
@@ -133,12 +118,7 @@ function area(name, label, value = '') {
 }
 
 function card(title, content) {
-  return `
-    <section class="tb-card">
-      <h2>${title}</h2>
-      ${content}
-    </section>
-  `;
+  return `<section class="tb-card"><h2>${title}</h2>${content}</section>`;
 }
 
 function line(label, value) {
@@ -152,9 +132,8 @@ function line(label, value) {
 
 function button(label, target) {
   return `
-    <button type="button" class="tb-action" data-view="${target}">
-      ${esc(label)}
-    </button>
+    <button type="button" class="tb-action"
+      data-view="${esc(target)}">${esc(label)}</button>
   `;
 }
 
@@ -166,51 +145,99 @@ function empty(message) {
   return `<p class="tb-muted">${esc(message)}</p>`;
 }
 
+const ICONS = {
+  users: 'users-round',
+  first: 'pill',
+  second: 'activity',
+  profile: 'user-round',
+  calendar: 'calendar-days',
+  exam: 'microscope',
+  visits: 'stethoscope',
+  treatment: 'clipboard-list',
+  pickup: 'package',
+  search: 'search',
+  pause: 'pause-circle',
+  warning: 'alert-triangle',
+  history: 'history',
+  closed: 'check-circle-2',
+  add: 'user-round-plus',
+  arrow: 'arrow-right',
+  back: 'arrow-left',
+  lungs: 'lungs',
+  building: 'building-2'
+};
+
+function icon(name, size = 24) {
+  const paths = {
+    'users-round': '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>',
+    'pill': '<path d="m10.5 20.5 10-10a6.36 6.36 0 0 0-9-9l-10 10a6.36 6.36 0 0 0 9 9ZM8.5 8.5l7 7"/>',
+    'activity': '<path d="M22 12h-4l-3 9L9 3l-3 9H2"/>',
+    'user-round': '<circle cx="12" cy="8" r="5"/><path d="M20 21a8 8 0 0 0-16 0"/>',
+    'calendar-days': '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18M8 14h.01M12 14h.01M16 14h.01M8 18h.01M12 18h.01"/>',
+    'microscope': '<path d="m6 18 3-3M3 22h18M9 6l2 2M12 3l8 8-4 4-8-8zM13 13a5 5 0 0 1-5 5H5"/>',
+    'stethoscope': '<path d="M6 3v5a6 6 0 0 0 12 0V3M4 3h4M16 3h4M12 14v3a4 4 0 0 0 8 0v-2"/><circle cx="20" cy="13" r="2"/>',
+    'clipboard-list': '<rect x="5" y="4" width="14" height="18" rx="2"/><rect x="9" y="2" width="6" height="4" rx="1"/><path d="M9 11h6M9 15h6M9 19h4"/>',
+    'package': '<path d="m12 2 9 5-9 5-9-5 9-5ZM3 7v10l9 5 9-5V7M12 12v10"/>',
+    'search': '<circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/>',
+    'pause-circle': '<circle cx="12" cy="12" r="10"/><path d="M10 8v8M14 8v8"/>',
+    'alert-triangle': '<path d="m12 3 10 18H2L12 3ZM12 9v5M12 18h.01"/>',
+    'history': '<path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5M12 7v5l3 2"/>',
+    'check-circle-2': '<circle cx="12" cy="12" r="10"/><path d="m8 12 3 3 5-6"/>',
+    'user-round-plus': '<circle cx="10" cy="8" r="4"/><path d="M3 21a7 7 0 0 1 14 0M19 8v6M16 11h6"/>',
+    'arrow-right': '<path d="M5 12h14m-6-6 6 6-6 6"/>',
+    'arrow-left': '<path d="M19 12H5m6-6-6 6 6 6"/>',
+    'lungs': '<path d="M12 4v9M12 8c-2-2-3-2-4 0l-5 6c-2 4-1 8 3 8 3 0 5-3 5-6V9M12 8c2-2 3-2 4 0l5 6c2 4 1 8-3 8-3 0-5-3-5-6V9"/>',
+    'building-2': '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M9 21v-5h6v5M8 7h1M15 7h1M8 11h1M15 11h1"/>'
+  };
+
+  return `<svg xmlns="http://www.w3.org/2000/svg"
+    width="${size}" height="${size}" viewBox="0 0 24 24"
+    fill="none" stroke="currentColor" stroke-width="1.7"
+    stroke-linecap="round" stroke-linejoin="round"
+    aria-hidden="true">${paths[name] || paths['activity']}</svg>`;
+}
+
 function hero(title) {
   return `
     <button type="button" class="tb-back" data-view="painel">
-      🏠 Voltar ao início
+      ${icon('arrow-left', 17)} Voltar ao início
     </button>
-    <div class="tb-hero">
-      <h1>${title}</h1>
-      <p>${esc(patient()?.name || 'TB em Dia')}</p>
+    <div class="tb-section-hero">
+      <span class="tb-eyebrow">TB EM DIA</span>
+      <h1>${esc(title)}</h1>
+      <p>${esc(patient()?.name || 'Gestão do acompanhamento')}</p>
     </div>
   `;
 }
 
 function person(x) {
+  const status = state(x);
   return `
-    <button
-      type="button"
-      class="tb-person"
-      data-patient="${esc(x.id)}"
-    >
-      <span>👤</span>
+    <button type="button" class="tb-person"
+      data-patient="${esc(x.id)}">
+      <span class="tb-person-avatar">${icon('user-round', 22)}</span>
       <span class="tb-person-text">
         <strong>${esc(x.name)}</strong>
-        <small>
-          ${esc(state(x))} • Início: ${fmt(x.start)}
-        </small>
+        <small>${esc(status)} | Início: ${fmt(x.start)}</small>
       </span>
-      <span>›</span>
+      ${icon('arrow-right', 18)}
     </button>
   `;
 }
 
-function menu(icon, label, target, color) {
+function menu(iconName, label, target, color, subtitle = '') {
   return `
-    <button
-      type="button"
-      class="tb-menu-btn ${color}"
-      data-view="${target}"
-    >
-      <span class="tb-emoji">${icon}</span>
-      <span>${esc(label)}</span>
+    <button type="button" class="tb-menu-btn ${color}"
+      data-view="${esc(target)}">
+      <span class="tb-menu-icon">${icon(iconName, 26)}</span>
+      <span class="tb-menu-title">${esc(label)}</span>
+      ${subtitle ? `<small>${esc(subtitle)}</small>` : ''}
+      <span class="tb-menu-arrow">${icon('arrow-right', 16)}</span>
     </button>
   `;
 }
 
-/* COMUNICAÇÃO COM O SERVIDOR */
+/* SERVIDOR */
 
 async function api(url, options = {}) {
   const res = await fetch(url, {
@@ -244,7 +271,7 @@ async function refresh() {
 
   patients = result;
 
-  if (!patients.some(x => x.id === selected)) {
+  if (!patients.some(x => String(x.id) === String(selected))) {
     selected = patients[0]?.id || '';
   }
 
@@ -253,7 +280,6 @@ async function refresh() {
 
 async function save(changes) {
   const x = patient();
-
   if (!x) throw Error('Selecione um paciente.');
 
   await api(`/api/patients/${encodeURIComponent(x.id)}`, {
@@ -266,7 +292,6 @@ async function save(changes) {
 
 async function safe(fn) {
   if (busy) return;
-
   busy = true;
 
   try {
@@ -285,7 +310,7 @@ function alerts(x) {
   const result = [];
   const situation = state(x);
 
-  if (situation === 'Encerrado' || situation === 'Abandono') {
+  if (['Encerrado', 'Abandono'].includes(situation)) {
     return result;
   }
 
@@ -297,9 +322,7 @@ function alerts(x) {
       String(b.date || '').startsWith(ym())
     )
   ) {
-    result.push(
-      'Verificar indicação e registro de BK no mês selecionado.'
-    );
+    result.push('Verificar indicação e registro de BK no mês.');
   }
 
   if (
@@ -308,7 +331,7 @@ function alerts(x) {
         date.startsWith(ym()) && value === 'falta'
     )
   ) {
-    result.push('Há falta de medicação registrada.');
+    result.push('Falta de medicação registrada.');
   }
 
   if (
@@ -316,21 +339,17 @@ function alerts(x) {
       v.status === 'Agendada' && v.date < today()
     )
   ) {
-    result.push(
-      'Há consulta passada que ainda consta agendada.'
-    );
+    result.push('Consulta passada ainda consta agendada.');
   }
 
   if (situation === 'Pausado') {
-    result.push(
-      'Tratamento interrompido. Verificar acompanhamento.'
-    );
+    result.push('Tratamento interrompido. Verificar acompanhamento.');
   }
 
   return result;
 }
 
-/* PAINEL INICIAL */
+/* PAINEL */
 
 function painel() {
   const active = patients.filter(x =>
@@ -346,59 +365,81 @@ function painel() {
   ).length;
 
   const items = [
-    ['👥', 'Todos os pacientes', 'pacientes', 'tb-blue'],
-    ['💊', 'Primeira fase', 'primeira', 'tb-yellow'],
-    ['🌿', 'Segunda fase', 'segunda', 'tb-green'],
-    ['👤', 'Ficha individual', 'ficha', 'tb-mint'],
-    ['📅', 'Calendário TDO', 'calendario', 'tb-blue'],
-    ['🔬', 'Exames e BK', 'exames', 'tb-purple'],
-    ['👩‍⚕️', 'Consultas', 'consultas', 'tb-pink'],
-    ['💉', 'Tratamento', 'tratamento', 'tb-green'],
-    ['📦', 'Retiradas', 'retiradas', 'tb-yellow'],
-    ['🚨', 'Faltas e busca ativa', 'faltas', 'tb-orange'],
-    ['⏸️', 'Interrompidos', 'pausados', 'tb-yellow'],
-    ['⚠️', 'Abandono', 'abandonos', 'tb-orange'],
-    ['📋', 'Histórico', 'historico', 'tb-blue'],
-    ['🏁', 'Encerrados', 'encerrados', 'tb-purple'],
-    ['➕', 'Novo paciente', 'novo', 'tb-mint']
+    ['users-round', 'Todos os pacientes', 'pacientes', 'tb-soft-green', 'Visão geral'],
+    ['pill', 'Primeira fase', 'primeira', 'tb-soft-cream', 'Fase intensiva'],
+    ['activity', 'Segunda fase', 'segunda', 'tb-soft-sage', 'Manutenção'],
+    ['user-round', 'Ficha individual', 'ficha', 'tb-soft-neutral', 'Dados do paciente'],
+    ['calendar-days', 'Calendário TDO', 'calendario', 'tb-soft-green', 'Acompanhamento diário'],
+    ['microscope', 'Exames e BK', 'exames', 'tb-soft-cream', 'Resultados e coletas'],
+    ['stethoscope', 'Consultas', 'consultas', 'tb-soft-sage', 'Agenda e comparecimento'],
+    ['clipboard-list', 'Tratamento', 'tratamento', 'tb-soft-neutral', 'Esquema e peso'],
+    ['package', 'Retiradas', 'retiradas', 'tb-soft-green', 'Medicação'],
+    ['search', 'Faltas e busca ativa', 'faltas', 'tb-soft-cream', 'Acompanhamento'],
+    ['pause-circle', 'Interrompidos', 'pausados', 'tb-soft-neutral', 'Situação atual'],
+    ['alert-triangle', 'Abandono', 'abandonos', 'tb-soft-terracotta', 'Registros'],
+    ['history', 'Histórico', 'historico', 'tb-soft-sage', 'Linha do tempo'],
+    ['check-circle-2', 'Encerrados', 'encerrados', 'tb-soft-green', 'Arquivo de tratamentos'],
+    ['user-round-plus', 'Novo paciente', 'novo', 'tb-soft-terracotta', 'Novo cadastro']
   ];
 
   return `
-    <div class="tb-hero">
-      <h1>🫁 TB em Dia</h1>
-      <p>Monitoramento do tratamento da tuberculose</p>
-      <p>Protótipo de acompanhamento</p>
+    <div class="tb-home-hero">
+      <div class="tb-home-copy">
+        <span class="tb-eyebrow">PLATAFORMA DE ACOMPANHAMENTO</span>
+        <h1>TB em Dia</h1>
+        <p>Gestão do cuidado em tuberculose</p>
+        <span class="tb-home-tag">Atenção Primária à Saúde</span>
+      </div>
+      <div class="tb-home-art" aria-hidden="true">
+        ${icon('lungs', 88)}
+      </div>
+    </div>
+
+    <div class="tb-intro">
+      <div>
+        <span class="tb-eyebrow tb-dark-eyebrow">VISÃO GERAL</span>
+        <h2>Painel de acompanhamento</h2>
+        <p>Informações dos pacientes cadastrados no protótipo.</p>
+      </div>
     </div>
 
     <div class="tb-stats">
       <div class="tb-stat">
+        <span class="tb-stat-icon">${icon('users-round', 20)}</span>
         <strong>${active}</strong>
         <span>Em acompanhamento</span>
       </div>
       <div class="tb-stat">
+        <span class="tb-stat-icon">${icon('alert-triangle', 20)}</span>
         <strong>${flagged}</strong>
         <span>Com alertas</span>
       </div>
       <div class="tb-stat">
+        <span class="tb-stat-icon">${icon('check-circle-2', 20)}</span>
         <strong>${closed}</strong>
         <span>Encerrados</span>
       </div>
     </div>
 
-    <h2>Escolha uma função</h2>
+    <div class="tb-section-heading">
+      <div>
+        <span class="tb-eyebrow tb-dark-eyebrow">FUNCIONALIDADES</span>
+        <h2>O que deseja acessar?</h2>
+      </div>
+    </div>
 
     <div class="tb-menu">
       ${items.map(i => menu(...i)).join('')}
     </div>
 
     ${card(
-      '🚨 Prioridades da equipe',
+      'Prioridades da equipe',
       patients
         .filter(x => alerts(x).length)
         .map(x => `
           ${person(x)}
           ${alerts(x).map(a => `
-            <div class="tb-alert">⚠ ${esc(a)}</div>
+            <div class="tb-alert">${icon('alert-triangle', 16)} ${esc(a)}</div>
           `).join('')}
         `).join('') ||
       empty('Nenhum alerta identificado no mês selecionado.')
@@ -406,7 +447,7 @@ function painel() {
   `;
 }
 
-/* LISTAS DE PACIENTES */
+/* LISTAS */
 
 function listing(title, predicate) {
   const list = patients.filter(predicate);
@@ -416,7 +457,6 @@ function listing(title, predicate) {
       Buscar paciente
       <input id="tbSearch" placeholder="Digite o nome">
     </label>
-
     <div id="tbList">
       ${list.map(person).join('') ||
         empty('Nenhum paciente nesta categoria.')}
@@ -424,7 +464,7 @@ function listing(title, predicate) {
   `);
 }
 
-/* FICHA INDIVIDUAL */
+/* FICHA */
 
 function ficha(x) {
   const bk = last(x.bks);
@@ -432,8 +472,8 @@ function ficha(x) {
   const next = nextVisit(x);
   const recent = last(x.visits);
 
-  return hero('👤 Ficha individual') +
-    card(`👤 ${esc(x.name)}`, `
+  return hero('Ficha individual') +
+    card(esc(x.name), `
       ${line('Situação', state(x))}
       ${line('Fase do tratamento', x.phase)}
       ${line('Data de início', fmt(x.start))}
@@ -443,62 +483,47 @@ function ficha(x) {
       ${line('Esquema', x.scheme)}
       ${line('Modalidade', x.mode)}
       ${line('Acompanhamento', x.careSite)}
-
       ${line(
         'Último BK',
-        bk ? `${fmt(bk.date)} • ${bk.result}` : 'Não registrado'
+        bk ? `${fmt(bk.date)} | ${bk.result}` : 'Não registrado'
       )}
-
       ${line(
         'Último raio X',
-        rx ? `${fmt(rx.date)} • ${rx.result}` : 'Não registrado'
+        rx ? `${fmt(rx.date)} | ${rx.result}` : 'Não registrado'
       )}
-
       ${line(
-        'Última consulta registrada',
-        recent
-          ? `${fmt(recent.date)} • ${recent.status}`
-          : 'Não registrada'
+        'Última consulta',
+        recent ? `${fmt(recent.date)} | ${recent.status}` : 'Não registrada'
       )}
-
       ${line(
         'Próxima consulta',
-        next
-          ? `${fmt(next.date)} • ${next.kind}`
-          : 'Não agendada'
+        next ? `${fmt(next.date)} | ${next.kind}` : 'Não agendada'
       )}
-
       ${line('SINAN', x.sinan)}
       ${line('Prontuário', x.pront)}
-
       ${alerts(x).map(a => `
-        <div class="tb-alert">⚠ ${esc(a)}</div>
+        <div class="tb-alert">${esc(a)}</div>
       `).join('')}
-
-      ${button('✏️ Editar identificação', 'identificacao')}
-      ${button('🔄 Alterar fase / situação', 'situacao')}
-      ${button('💊 Tratamento', 'tratamento')}
-      ${button('🔬 Exames', 'exames')}
-      ${button('👩‍⚕️ Consultas', 'consultas')}
-      ${button('📅 Calendário TDO', 'calendario')}
-      ${button('📋 Histórico', 'historico')}
+      <div class="tb-actions">
+        ${button('Editar identificação', 'identificacao')}
+        ${button('Alterar fase / situação', 'situacao')}
+        ${button('Tratamento', 'tratamento')}
+        ${button('Exames', 'exames')}
+        ${button('Consultas', 'consultas')}
+        ${button('Calendário TDO', 'calendario')}
+        ${button('Histórico', 'historico')}
+      </div>
     `) +
-    card(
-      'Observações gerais',
-      `<p>${esc(x.notes || 'Nenhuma observação.')}</p>`
-    );
+    card('Observações gerais',
+      `<p>${esc(x.notes || 'Nenhuma observação.')}</p>`);
 }
 
-/* EDITAR IDENTIFICAÇÃO */
-
 function identificacao(x) {
-  return hero('✏️ Editar identificação') +
+  return hero('Editar identificação') +
     card('Dados cadastrais', `
       <form id="identityForm">
-        ${field(
-          'name', 'Nome', 'text', x.name,
-          'required maxlength="200"'
-        )}
+        ${field('name', 'Nome', 'text', x.name,
+          'required maxlength="200"')}
         ${field('sinan', 'SINAN', 'text', x.sinan)}
         ${field('pront', 'Prontuário', 'text', x.pront)}
         ${submit('Salvar identificação')}
@@ -506,294 +531,172 @@ function identificacao(x) {
     `);
 }
 
-/* ALTERAR SITUAÇÃO */
-
 function situacao(x) {
-  const currentState = state(x);
-
-  return hero('🔄 Fase e situação') +
+  return hero('Fase e situação') +
     card('Registrar mudança', `
-      ${line('Situação atual', currentState)}
-
+      ${line('Situação atual', state(x))}
       <p class="tb-muted">
-        Mudanças devem corresponder a decisões e registros
-        clínicos documentados.
+        Mudanças devem corresponder a decisões clínicas documentadas.
       </p>
-
       <form id="statusForm">
         ${choice('destination', 'Nova situação', [
-          'Intensiva',
-          'Intensiva prolongada',
-          'Manutenção',
-          'Pausado',
-          'Abandono',
-          'Encerrado'
-        ], currentState)}
-
-        ${field(
-          'date', 'Data da mudança', 'date', today(),
-          `required max="${today()}"`
-        )}
-
+          'Intensiva', 'Intensiva prolongada', 'Manutenção',
+          'Pausado', 'Abandono', 'Encerrado'
+        ], state(x))}
+        ${field('date', 'Data da mudança', 'date', today(),
+          `required max="${today()}"`)}
         ${choice('outcome', 'Desfecho', [
-          'Não informado',
-          'Cura',
-          'Tratamento completo',
-          'Transferência',
-          'Mudança de diagnóstico',
-          'Óbito',
-          'Abandono',
-          'Outro'
+          'Não informado', 'Cura', 'Tratamento completo',
+          'Transferência', 'Mudança de diagnóstico',
+          'Óbito', 'Abandono', 'Outro'
         ], x.outcome || 'Não informado')}
-
         ${area('reason', 'Justificativa obrigatória')}
-
         ${submit('Confirmar mudança')}
       </form>
     `);
 }
 
-/* TRATAMENTO */
-
 function tratamento(x) {
-  return hero('💊 Tratamento') +
+  return hero('Tratamento') +
     card('Dados do tratamento', `
       <form id="treatmentForm">
         ${field('start', 'Início', 'date', x.start)}
-        ${field(
-          'expectedEnd',
-          'Término previsto',
-          'date',
-          x.expectedEnd
-        )}
-
+        ${field('expectedEnd', 'Término previsto', 'date', x.expectedEnd)}
         ${choice('scheme', 'Esquema', [
-          'Não informado',
-          'RHZE',
-          'RH',
-          'Individualizado',
-          'Suspenso por decisão clínica'
+          'Não informado', 'RHZE', 'RH',
+          'Individualizado', 'Suspenso por decisão clínica'
         ], x.scheme || 'Não informado')}
-
         ${choice('mode', 'Modalidade', [
-          'Não informado',
-          'TDO presencial',
-          'TDO digital',
-          'Retirada semanal',
-          'Autoadministrado',
-          'Hospitalar'
+          'Não informado', 'TDO presencial', 'TDO digital',
+          'Retirada semanal', 'Autoadministrado', 'Hospitalar'
         ], x.mode || 'Não informado')}
-
         ${choice('careSite', 'Local de acompanhamento', [
-          'Não informado',
-          'Somente UBS',
+          'Não informado', 'Somente UBS',
           'UBS e Clemente Ferreira',
-          'Clemente Ferreira',
-          'Outro serviço'
+          'Clemente Ferreira', 'Outro serviço'
         ], x.careSite || 'Não informado')}
-
-        ${field(
-          'weight', 'Peso atual (kg)', 'number', '',
-          'min="1" max="400" step="0.1"'
-        )}
-
-        ${field(
-          'date', 'Data do registro', 'date', today(),
-          `required max="${today()}"`
-        )}
-
+        ${field('weight', 'Peso atual (kg)', 'number', '',
+          'min="1" max="400" step="0.1"')}
+        ${field('date', 'Data do registro', 'date', today(),
+          `required max="${today()}"`)}
         ${area('notes', 'Observações gerais', x.notes)}
         ${area('reason', 'Justificativa de alterações')}
-
         ${submit('Salvar tratamento')}
       </form>
-
-      ${button('🔄 Alterar fase ou situação', 'situacao')}
+      ${button('Alterar fase ou situação', 'situacao')}
     `) +
-    card(
-      'Histórico de peso',
+    card('Histórico de peso',
       sorted(x.weightHistory).map(w =>
         line(fmt(w.date), `${w.kg} kg`)
-      ).join('') || empty('Nenhum peso registrado.')
-    );
+      ).join('') || empty('Nenhum peso registrado.'));
 }
-
-/* EXAMES */
 
 function exames(x) {
   const bk = last(x.bks);
   const rx = last(x.rx);
-
   const records = [
     ...arr(x.bks).map(e => ({ ...e, type: 'BK' })),
     ...arr(x.rx).map(e => ({ ...e, type: 'Raio X' }))
   ];
 
-  return hero('🔬 Exames e BK') +
+  return hero('Exames e BK') +
     card('Resumo dos exames', `
-      ${line(
-        'Último BK',
-        bk ? `${fmt(bk.date)} • ${bk.result}` : 'Não registrado'
-      )}
-
-      ${line(
-        'Último raio X',
-        rx ? `${fmt(rx.date)} • ${rx.result}` : 'Não registrado'
-      )}
-
-      ${line(
-        'BK no mês selecionado',
-        arr(x.bks).some(e =>
-          String(e.date || '').startsWith(ym())
-        ) ? 'Registrado' : 'Sem registro'
-      )}
+      ${line('Último BK',
+        bk ? `${fmt(bk.date)} | ${bk.result}` : 'Não registrado')}
+      ${line('Último raio X',
+        rx ? `${fmt(rx.date)} | ${rx.result}` : 'Não registrado')}
+      ${line('BK no mês selecionado',
+        arr(x.bks).some(e => String(e.date || '').startsWith(ym()))
+          ? 'Registrado' : 'Sem registro')}
     `) +
     card('Registrar exame', `
       <form id="examForm">
-        ${choice('type', 'Exame', [
-          'BK', 'Raio X'
-        ], 'BK')}
-
-        ${field(
-          'date', 'Data', 'date', today(),
-          `required max="${today()}"`
-        )}
-
+        ${choice('type', 'Exame', ['BK', 'Raio X'], 'BK')}
+        ${field('date', 'Data', 'date', today(),
+          `required max="${today()}"`)}
         ${choice('result', 'Resultado / situação', [
-          'Aguardando resultado',
-          'Negativo',
-          'Positivo',
-          'Realizado',
-          'Não realizado'
+          'Aguardando resultado', 'Negativo', 'Positivo',
+          'Realizado', 'Não realizado'
         ], 'Aguardando resultado')}
-
         ${area('notes', 'Observações')}
-
         ${submit('Salvar exame')}
       </form>
     `) +
-    card(
-      'Histórico de exames',
+    card('Histórico de exames',
       sorted(records).map(e => `
         <div class="tb-record">
-          <strong>
-            ${fmt(e.date)} • ${esc(e.type)}
-          </strong>
+          <strong>${fmt(e.date)} | ${esc(e.type)}</strong>
           <p>${esc(e.result)}</p>
           <p>${esc(e.notes || '')}</p>
         </div>
-      `).join('') || empty('Nenhum exame registrado.')
-    );
+      `).join('') || empty('Nenhum exame registrado.'));
 }
-
-/* CONSULTAS */
 
 function consultas(x) {
   const next = nextVisit(x);
-
   const visits = arr(x.visits)
     .map((v, index) => ({ ...v, index }))
     .sort((a, b) =>
       String(b.date).localeCompare(String(a.date))
     );
 
-  return hero('👩‍⚕️ Consultas') +
-    card('Agenda', line(
-      'Próxima consulta',
-      next
-        ? `${fmt(next.date)} • ${next.kind}`
-        : 'Não agendada'
-    )) +
+  return hero('Consultas') +
+    card('Agenda', line('Próxima consulta',
+      next ? `${fmt(next.date)} | ${next.kind}` : 'Não agendada')) +
     card('Cadastrar consulta', `
       <form id="visitForm">
         ${field('date', 'Data', 'date', '', 'required')}
-
         ${choice('kind', 'Tipo', [
-          'Enfermagem',
-          'Médica',
-          'Multiprofissional',
-          'Clemente Ferreira'
+          'Enfermagem', 'Médica',
+          'Multiprofissional', 'Clemente Ferreira'
         ], 'Enfermagem')}
-
         ${choice('status', 'Situação', [
-          'Agendada',
-          'Compareceu',
-          'Faltou',
-          'Remarcada',
-          'Cancelada'
+          'Agendada', 'Compareceu', 'Faltou',
+          'Remarcada', 'Cancelada'
         ], 'Agendada')}
-
         ${area('outcome', 'Observações')}
-
         ${submit('Salvar consulta')}
       </form>
     `) +
-    card(
-      'Consultas cadastradas',
+    card('Consultas cadastradas',
       visits.map(v => `
         <div class="tb-record">
-          <strong>
-            ${fmt(v.date)} • ${esc(v.kind)}
-          </strong>
+          <strong>${fmt(v.date)} | ${esc(v.kind)}</strong>
           <p>Situação: ${esc(v.status)}</p>
           <p>${esc(v.outcome || '')}</p>
-
-          <button
-            type="button"
-            class="tb-action"
-            data-visit="${v.index}"
-          >
-            Atualizar consulta
-          </button>
+          <button type="button" class="tb-action"
+            data-visit="${v.index}">Atualizar consulta</button>
         </div>
-      `).join('') || empty('Nenhuma consulta cadastrada.')
-    );
+      `).join('') || empty('Nenhuma consulta cadastrada.'));
 }
-
-/* ATUALIZAR CONSULTA */
 
 function editarConsulta(x) {
   const v = arr(x.visits)[editVisit];
 
-  if (!v) {
-    return hero('Consulta não encontrada');
-  }
+  if (!v) return hero('Consulta não encontrada');
 
-  return hero('✏️ Atualizar consulta') +
+  return hero('Atualizar consulta') +
     card('Consulta selecionada', `
       ${line('Data', fmt(v.date))}
       ${line('Tipo', v.kind)}
-
       <form id="visitEditForm">
         ${choice('status', 'Situação', [
-          'Agendada',
-          'Compareceu',
-          'Faltou',
-          'Remarcada',
-          'Cancelada'
+          'Agendada', 'Compareceu', 'Faltou',
+          'Remarcada', 'Cancelada'
         ], v.status)}
-
         ${area('outcome', 'Observações', v.outcome)}
-
         ${submit('Salvar atualização')}
       </form>
-
       ${button('Voltar às consultas', 'consultas')}
     `);
 }
 
-/* CALENDÁRIO TDO */
-
 function calendario(x) {
   const first =
     (new Date(Number(year), Number(month), 1).getDay() + 6) % 7;
-
   const total = new Date(
-    Number(year),
-    Number(month) + 1,
-    0
+    Number(year), Number(month) + 1, 0
   ).getDate();
-
   const records = obj(x.dayRecords);
   const days = [];
 
@@ -804,15 +707,10 @@ function calendario(x) {
   for (let i = 1; i <= total; i++) {
     const date = `${ym()}-${String(i).padStart(2, '0')}`;
     const value = records[date] || '';
-
     days.push(`
-      <button
-        type="button"
-        class="tb-day ${esc(value)}"
-        data-day="${date}"
-      >
-        ${i}
-        <small>${value === 'falta' ? '✕' : value ? '✓' : '·'}</small>
+      <button type="button" class="tb-day ${esc(value)}"
+        data-day="${date}">
+        ${i}<small>${value === 'falta' ? '×' : value ? '✓' : '·'}</small>
       </button>
     `);
   }
@@ -821,30 +719,17 @@ function calendario(x) {
     .filter(([date]) => date.startsWith(ym()))
     .map(([, value]) => value);
 
-  return hero('📅 Calendário TDO') +
+  return hero('Calendário TDO') +
     card(`${MONTHS[Number(month)]} de ${year}`, `
-      ${line(
-        'TDO observado',
-        monthly.filter(v => v === 'tdo').length
-      )}
-
-      ${line(
-        'Comparecimentos',
-        monthly.filter(v => v === 'presenca').length
-      )}
-
-      ${line(
-        'Faltas',
-        monthly.filter(v => v === 'falta').length
-      )}
-
-      ${line(
-        'Tomadas informadas',
-        monthly.filter(v => v === 'informada').length
-      )}
-
+      ${line('TDO observado',
+        monthly.filter(v => v === 'tdo').length)}
+      ${line('Comparecimentos',
+        monthly.filter(v => v === 'presenca').length)}
+      ${line('Faltas',
+        monthly.filter(v => v === 'falta').length)}
+      ${line('Tomadas informadas',
+        monthly.filter(v => v === 'informada').length)}
       <p>Selecione o registro e toque no dia.</p>
-
       <div class="tb-choices">
         ${[
           ['tdo', 'TDO observado'],
@@ -854,28 +739,17 @@ function calendario(x) {
           ['retirada', 'Retirada']
         ].map(([value, label]) => `
           <label>
-            <input
-              type="radio"
-              name="mark"
-              value="${value}"
-              ${mark === value ? 'checked' : ''}
-            >
+            <input type="radio" name="mark" value="${value}"
+              ${mark === value ? 'checked' : ''}>
             ${label}
           </label>
         `).join('')}
       </div>
-
       <div class="tb-calendar">
-        ${[
-          'SEG', 'TER', 'QUA', 'QUI',
-          'SEX', 'SÁB', 'DOM'
-        ].map(d => `
-          <div class="tb-head">${d}</div>
-        `).join('')}
-
+        ${['SEG', 'TER', 'QUA', 'QUI', 'SEX', 'SÁB', 'DOM']
+          .map(d => `<div class="tb-head">${d}</div>`).join('')}
         ${days.join('')}
       </div>
-
       <p class="tb-muted">
         Sem registro não significa falta.
         Retirada não comprova tomada da medicação.
@@ -883,491 +757,128 @@ function calendario(x) {
     `);
 }
 
-/* RETIRADAS */
-
 function retiradas(x) {
-  return hero('📦 Retiradas de medicação') +
+  return hero('Retiradas de medicação') +
     card('Registrar retirada', `
       <form id="pickupForm">
-        ${field(
-          'date', 'Data da entrega', 'date', '',
-          `required max="${today()}"`
-        )}
-
-        ${field(
-          'quantity', 'Quantidade de doses', 'number', '',
-          'required min="1" step="1"'
-        )}
-
-        ${field(
-          'returnDate', 'Próximo retorno', 'date', '',
-          'required'
-        )}
-
+        ${field('date', 'Data da entrega', 'date', '',
+          `required max="${today()}"`)}
+        ${field('quantity', 'Quantidade de doses', 'number', '',
+          'required min="1" step="1"')}
+        ${field('returnDate', 'Próximo retorno', 'date', '',
+          'required')}
         ${submit('Salvar retirada')}
       </form>
     `) +
-    card(
-      'Histórico de retiradas',
+    card('Histórico de retiradas',
       sorted(x.pickups).map(v => `
         <div class="tb-record">
           <strong>${fmt(v.date)}</strong>
           <p>${esc(v.quantity)} doses</p>
           <p>Retorno: ${fmt(v.returnDate)}</p>
         </div>
-      `).join('') || empty('Nenhuma retirada registrada.')
-    );
+      `).join('') || empty('Nenhuma retirada registrada.'));
 }
-
-/* FALTAS E BUSCA ATIVA */
 
 function faltas(x) {
   const dates = Object.entries(obj(x.dayRecords))
     .filter(([, value]) => value === 'falta')
     .map(([date]) => date)
-    .sort()
-    .reverse();
+    .sort().reverse();
 
-  return hero('🚨 Faltas e busca ativa') +
-    card(
-      'Faltas registradas',
+  return hero('Faltas e busca ativa') +
+    card('Faltas registradas',
       dates.map(d => line('Falta', fmt(d))).join('') ||
-      empty('Nenhuma falta registrada.')
-    ) +
+      empty('Nenhuma falta registrada.')) +
     card('Registrar busca ativa', `
       <form id="contactForm">
-        ${field(
-          'date', 'Data', 'date', today(),
-          `required max="${today()}"`
-        )}
-
+        ${field('date', 'Data', 'date', today(),
+          `required max="${today()}"`)}
         ${choice('type', 'Tipo de contato', [
-          'Busca ativa telefônica',
-          'Visita domiciliar',
+          'Busca ativa telefônica', 'Visita domiciliar',
           'Contato com ACS/equipe',
-          'Contato com serviço de referência',
-          'Outro'
+          'Contato com serviço de referência', 'Outro'
         ], 'Busca ativa telefônica')}
-
         ${area('detail', 'Resultado e providências')}
-
         ${submit('Salvar busca ativa')}
       </form>
     `) +
-    card(
-      'Histórico de contatos',
+    card('Histórico de contatos',
       sorted(x.contacts).map(e => `
         <div class="tb-record">
-          <strong>
-            ${fmt(e.date)} • ${esc(e.type)}
-          </strong>
+          <strong>${fmt(e.date)} | ${esc(e.type)}</strong>
           <p>${esc(e.detail)}</p>
         </div>
-      `).join('') || empty('Nenhuma busca ativa registrada.')
-    );
+      `).join('') || empty('Nenhuma busca ativa registrada.'));
 }
-
-/* HISTÓRICO COMPLETO */
 
 function historico(x) {
   const records = [
     ...arr(x.events),
-
     ...arr(x.phaseHistory).map(e => ({
       date: e.date,
       type: 'Mudança de fase ou situação',
       detail: `${e.from || ''} → ${e.to || ''}. ${e.notes || ''}`
     })),
-
     ...arr(x.weightHistory).map(e => ({
-      date: e.date,
-      type: 'Peso',
-      detail: `${e.kg} kg`
+      date: e.date, type: 'Peso', detail: `${e.kg} kg`
     })),
-
     ...arr(x.bks).map(e => ({
-      date: e.date,
-      type: 'BK',
+      date: e.date, type: 'BK',
       detail: `${e.result}. ${e.notes || ''}`
     })),
-
     ...arr(x.rx).map(e => ({
-      date: e.date,
-      type: 'Raio X',
+      date: e.date, type: 'Raio X',
       detail: `${e.result}. ${e.notes || ''}`
     })),
-
     ...arr(x.visits).map(e => ({
-      date: e.date,
-      type: `Consulta ${e.kind || ''}`,
+      date: e.date, type: `Consulta ${e.kind || ''}`,
       detail: `${e.status || ''}. ${e.outcome || ''}`
     })),
-
     ...arr(x.pickups).map(e => ({
-      date: e.date,
-      type: 'Retirada de medicação',
+      date: e.date, type: 'Retirada de medicação',
       detail: `${e.quantity} doses. Retorno ${fmt(e.returnDate)}`
     })),
-
     ...arr(x.contacts).map(e => ({
-      date: e.date,
-      type: e.type || 'Busca ativa',
+      date: e.date, type: e.type || 'Busca ativa',
       detail: e.detail || ''
     }))
   ];
 
-  return hero('📋 Histórico completo') +
-    card('Linha do tempo', `
-      ${sorted(records).map(e => `
+  return hero('Histórico completo') +
+    card('Linha do tempo',
+      sorted(records).map(e => `
         <div class="tb-record">
-          <strong>
-            ${fmt(e.date)} • ${esc(e.type)}
-          </strong>
+          <strong>${fmt(e.date)} | ${esc(e.type)}</strong>
           <p>${esc(e.detail || '')}</p>
         </div>
-      `).join('') || empty('Nenhum registro encontrado.')}
-    `);
+      `).join('') || empty('Nenhum registro encontrado.'));
 }
 
-/* NOVO PACIENTE */
-
 function novo() {
-  return hero('➕ Novo paciente') +
+  return hero('Novo paciente') +
     card('Cadastrar paciente fictício', `
       <form id="newPatientForm">
-        ${field(
-          'name', 'Nome', 'text', '',
-          'required maxlength="200"'
-        )}
-
+        ${field('name', 'Nome', 'text', '',
+          'required maxlength="200"')}
         ${field('start', 'Início do tratamento', 'date')}
         ${field('sinan', 'SINAN')}
         ${field('pront', 'Prontuário')}
-
         ${submit('Cadastrar paciente')}
       </form>
     `);
 }
 
-/* ESTILO */
-
-function installStyle() {
-  if ($('#tb-style')) return;
-
-  const style = document.createElement('style');
-  style.id = 'tb-style';
-
-  style.textContent = `
-    body {
-      background: #edf7f8 !important;
-      color: #244653;
-    }
-
-    #app {
-      background: #edf7f8;
-      min-height: 100vh;
-    }
-
-    #app nav {
-      display: none !important;
-    }
-
-    #content {
-      max-width: 900px;
-      margin: auto;
-      padding: 12px 12px 45px;
-    }
-
-    #content * {
-      box-sizing: border-box;
-    }
-
-    #content .tb-hero {
-      background: linear-gradient(135deg, #087e90, #15a99b);
-      color: white;
-      padding: 22px;
-      border-radius: 22px;
-      margin-bottom: 16px;
-    }
-
-    #content .tb-hero h1 {
-      color: white;
-      margin: 0 0 6px;
-      font-size: 25px;
-    }
-
-    #content .tb-hero p {
-      color: #e7fffc;
-      margin: 5px 0;
-    }
-
-    #content .tb-menu {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 12px;
-      margin: 14px 0;
-    }
-
-    #content .tb-menu-btn {
-      border: 0;
-      border-radius: 19px;
-      min-height: 110px;
-      padding: 15px 8px;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      gap: 8px;
-      color: #264653;
-      font-weight: 700;
-      font-size: 14px;
-      cursor: pointer;
-      text-align: center;
-    }
-
-    #content .tb-emoji {
-      font-size: 35px;
-    }
-
-    #content .tb-blue { background: #d5edff; }
-    #content .tb-green { background: #d7f5e6; }
-    #content .tb-purple { background: #e9ddff; }
-    #content .tb-yellow { background: #fff0c7; }
-    #content .tb-pink { background: #ffe0e9; }
-    #content .tb-orange { background: #ffe4d5; }
-    #content .tb-mint { background: #d2f3f0; }
-
-    #content .tb-stats {
-      display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: 9px;
-      margin-bottom: 17px;
-    }
-
-    #content .tb-stat {
-      padding: 13px 5px;
-      border-radius: 16px;
-      text-align: center;
-      background: white;
-    }
-
-    #content .tb-stat strong {
-      display: block;
-      font-size: 25px;
-      color: #087e90;
-    }
-
-    #content .tb-stat span {
-      font-size: 11px;
-      color: #456773;
-    }
-
-    #content .tb-card {
-      background: white;
-      border-radius: 19px;
-      padding: 18px;
-      margin: 14px 0;
-      box-shadow: 0 4px 16px #205b6810;
-    }
-
-    #content .tb-card h2 {
-      font-size: 19px;
-      color: #087e90;
-      margin: 0 0 15px;
-    }
-
-    #content .tb-line {
-      display: flex;
-      justify-content: space-between;
-      gap: 15px;
-      border-bottom: 1px solid #edf1f3;
-      padding: 11px 0;
-      font-size: 13px;
-    }
-
-    #content .tb-line span {
-      color: #57707b;
-      flex: 1;
-    }
-
-    #content .tb-line strong {
-      text-align: right;
-      overflow-wrap: anywhere;
-      flex: 1;
-    }
-
-    #content .tb-action,
-    #content .tb-save,
-    #content .tb-back {
-      border: 0;
-      border-radius: 13px;
-      padding: 12px 15px;
-      background: #087e90;
-      color: white;
-      font-weight: 700;
-      cursor: pointer;
-      margin: 5px 5px 5px 0;
-    }
-
-    #content .tb-back {
-      background: #d5edff;
-      color: #15566d;
-    }
-
-    #content .tb-save {
-      width: 100%;
-      margin-top: 12px;
-      padding: 15px;
-      background: #079d8c;
-    }
-
-    #content .tb-person {
-      width: 100%;
-      display: flex;
-      align-items: center;
-      gap: 12px;
-      padding: 15px 10px;
-      border: 0;
-      border-bottom: 1px solid #edf1f3;
-      background: white;
-      text-align: left;
-      color: #244653;
-    }
-
-    #content .tb-person-text {
-      flex: 1;
-      display: flex;
-      flex-direction: column;
-      gap: 4px;
-      min-width: 0;
-    }
-
-    #content .tb-person-text small {
-      color: #66818b;
-    }
-
-    #content .tb-field {
-      display: block;
-      margin: 15px 0;
-      font-weight: 600;
-      font-size: 14px;
-      color: #345664;
-    }
-
-    #content .tb-field input,
-    #content .tb-field select,
-    #content .tb-field textarea {
-      display: block;
-      width: 100%;
-      margin-top: 7px;
-      padding: 12px;
-      background: #f8fbfc;
-      border: 1px solid #cddfe4;
-      border-radius: 12px;
-      color: #243f4b;
-      font-size: 16px;
-      font-weight: 400;
-    }
-
-    #content .tb-record {
-      border-left: 4px solid #13a49b;
-      background: #f2faf9;
-      border-radius: 8px;
-      padding: 12px;
-      margin: 9px 0;
-      overflow-wrap: anywhere;
-    }
-
-    #content .tb-muted {
-      color: #6c858d;
-      font-size: 13px;
-    }
-
-    #content .tb-alert {
-      background: #ffe4de;
-      color: #923c32;
-      padding: 12px;
-      border-radius: 12px;
-      margin: 8px 0;
-    }
-
-    #content .tb-calendar {
-      display: grid;
-      grid-template-columns: repeat(7, minmax(0, 1fr));
-      gap: 4px;
-      margin-top: 12px;
-    }
-
-    #content .tb-day {
-      border: 0;
-      border-radius: 9px;
-      background: #edf3f6;
-      padding: 10px 2px;
-      font-size: 12px;
-      min-height: 48px;
-      color: #244653;
-    }
-
-    #content .tb-day small {
-      display: block;
-    }
-
-    #content .tb-day.tdo,
-    #content .tb-day.presenca {
-      background: #bcebd3;
-    }
-
-    #content .tb-day.falta {
-      background: #ffc9c4;
-    }
-
-    #content .tb-day.informada {
-      background: #fff0ba;
-    }
-
-    #content .tb-day.retirada {
-      background: #dcd0ff;
-    }
-
-    #content .tb-head {
-      font-size: 10px;
-      text-align: center;
-      font-weight: 700;
-    }
-
-    #content .tb-choices label {
-      display: inline-block;
-      margin: 7px 9px 7px 0;
-      font-size: 13px;
-    }
-
-    #content .tb-choices input {
-      width: auto;
-      display: inline;
-    }
-
-    @media (min-width: 700px) {
-      #content .tb-menu {
-        grid-template-columns: repeat(3, minmax(0, 1fr));
-      }
-    }
-  `;
-
-  document.head.appendChild(style);
-}
-
-/* EXIBIÇÃO DAS TELAS */
+/* NAVEGAÇÃO */
 
 function render() {
   if ($('#app').hidden) return;
 
-  installStyle();
-
   $('#patient').innerHTML = patients.map(x => `
-    <option
-      value="${esc(x.id)}"
-      ${x.id === selected ? 'selected' : ''}
-    >${esc(x.name)}</option>
+    <option value="${esc(x.id)}"
+      ${String(x.id) === String(selected) ? 'selected' : ''}>
+      ${esc(x.name)}
+    </option>
   `).join('') || '<option value="">Sem pacientes</option>';
 
   $('#year').value = year;
@@ -1378,63 +889,40 @@ function render() {
   try {
     let html = '';
 
-    if (view === 'painel') {
-      html = painel();
-    } else if (view === 'novo') {
-      html = novo();
-    } else if (view === 'pacientes') {
-      html = listing('👥 Todos os pacientes', () => true);
-    } else if (view === 'primeira') {
-      html = listing(
-        '💊 Primeira fase',
-        q => state(q) === 'Intensiva'
-      );
-    } else if (view === 'segunda') {
-      html = listing(
-        '🌿 Segunda fase',
-        q => state(q) === 'Manutenção'
-      );
-    } else if (view === 'pausados') {
-      html = listing(
-        '⏸️ Interrompidos',
-        q => state(q) === 'Pausado'
-      );
-    } else if (view === 'abandonos') {
-      html = listing(
-        '⚠️ Abandono',
-        q => state(q) === 'Abandono'
-      );
-    } else if (view === 'encerrados') {
-      html = listing(
-        '🏁 Encerrados',
-        q => state(q) === 'Encerrado'
-      );
-    } else if (!x) {
+    if (view === 'painel') html = painel();
+    else if (view === 'novo') html = novo();
+    else if (view === 'pacientes')
+      html = listing('Todos os pacientes', () => true);
+    else if (view === 'primeira')
+      html = listing('Primeira fase',
+        q => state(q) === 'Intensiva');
+    else if (view === 'segunda')
+      html = listing('Segunda fase',
+        q => state(q) === 'Manutenção');
+    else if (view === 'pausados')
+      html = listing('Interrompidos',
+        q => state(q) === 'Pausado');
+    else if (view === 'abandonos')
+      html = listing('Abandono',
+        q => state(q) === 'Abandono');
+    else if (view === 'encerrados')
+      html = listing('Encerrados',
+        q => state(q) === 'Encerrado');
+    else if (!x)
       html = hero('Nenhum paciente selecionado') +
         card('Cadastro', button('Cadastrar paciente', 'novo'));
-    } else {
+    else {
       const screens = {
-        ficha,
-        identificacao,
-        situacao,
-        tratamento,
-        exames,
-        consultas,
-        editarConsulta,
-        calendario,
-        retiradas,
-        faltas,
-        historico
+        ficha, identificacao, situacao, tratamento,
+        exames, consultas, editarConsulta,
+        calendario, retiradas, faltas, historico
       };
-
       html = (screens[view] || ficha)(x);
     }
 
     $('#content').innerHTML = html;
-
   } catch (error) {
     console.error(error);
-
     $('#content').innerHTML = card(
       'Erro ao exibir a tela',
       `<p>${esc(error.message)}</p>${button('Voltar', 'painel')}`
@@ -1443,8 +931,6 @@ function render() {
 
   bind();
 }
-
-/* BOTÕES E FORMULÁRIOS */
 
 function bind() {
   document.querySelectorAll('#content [data-view]')
@@ -1471,12 +957,10 @@ function bind() {
   if (search) {
     search.oninput = () => {
       const term = search.value.toLowerCase();
-
       document.querySelectorAll('#tbList [data-patient]')
         .forEach(b => {
           const name =
             b.querySelector('strong')?.textContent || '';
-
           b.hidden = !name.toLowerCase().includes(term);
         });
     };
@@ -1484,9 +968,7 @@ function bind() {
 
   document.querySelectorAll('#content [name="mark"]')
     .forEach(b => {
-      b.onchange = () => {
-        mark = b.value;
-      };
+      b.onchange = () => { mark = b.value; };
     });
 
   document.querySelectorAll('#content [data-day]')
@@ -1496,11 +978,8 @@ function bind() {
         const records = { ...obj(x.dayRecords) };
         const date = b.dataset.day;
 
-        if (records[date] === mark) {
-          delete records[date];
-        } else {
-          records[date] = mark;
-        }
+        if (records[date] === mark) delete records[date];
+        else records[date] = mark;
 
         await save({ dayRecords: records });
       });
@@ -1517,7 +996,6 @@ function bind() {
 
   function handle(id, handler) {
     const form = $('#' + id);
-
     if (!form) return;
 
     form.onsubmit = e => {
@@ -1528,7 +1006,6 @@ function bind() {
 
   handle('newPatientForm', async form => {
     const data = Object.fromEntries(new FormData(form));
-
     const created = await api('/api/patients', {
       method: 'POST',
       body: JSON.stringify(data)
@@ -1536,15 +1013,12 @@ function bind() {
 
     selected = created.id;
     view = 'ficha';
-
     await refresh();
   });
 
   handle('identityForm', async form => {
     const data = Object.fromEntries(new FormData(form));
-
     await save(data);
-
     view = 'ficha';
     render();
   });
@@ -1556,11 +1030,9 @@ function bind() {
     if (!data.reason.trim()) {
       throw Error('Informe a justificativa da mudança.');
     }
-
     if (data.date > today()) {
       throw Error('A data não pode ser futura.');
     }
-
     if (
       data.destination === 'Encerrado' &&
       data.outcome === 'Não informado'
@@ -1572,10 +1044,7 @@ function bind() {
     const destination = data.destination;
     const patch = {};
 
-    if (
-      destination === 'Pausado' ||
-      destination === 'Abandono'
-    ) {
+    if (['Pausado', 'Abandono'].includes(destination)) {
       patch.status = destination;
       patch.phase = x.phase || 'Não informada';
     } else if (destination === 'Encerrado') {
@@ -1601,7 +1070,6 @@ function bind() {
     ];
 
     await save(patch);
-
     view = 'ficha';
     render();
   });
@@ -1641,30 +1109,21 @@ function bind() {
         {
           date: data.date,
           type: 'Atualização do tratamento',
-          detail:
-            data.reason || 'Dados do tratamento atualizados'
+          detail: data.reason ||
+            'Dados do tratamento atualizados'
         }
       ];
     }
 
     if (data.weight) {
       const kg = Number(data.weight);
-
-      if (
-        !Number.isFinite(kg) ||
-        kg <= 0 ||
-        kg > 400
-      ) {
+      if (!Number.isFinite(kg) || kg <= 0 || kg > 400) {
         throw Error('Peso inválido.');
       }
 
       patch.weightHistory = [
         ...arr(x.weightHistory),
-        {
-          date: data.date,
-          kg,
-          notes: data.reason
-        }
+        { date: data.date, kg, notes: data.reason }
       ];
     }
 
@@ -1673,7 +1132,6 @@ function bind() {
     }
 
     await save(patch);
-
     view = 'ficha';
     render();
   });
@@ -1692,15 +1150,11 @@ function bind() {
       notes: data.notes
     };
 
-    if (data.type === 'BK') {
-      await save({
-        bks: [...arr(x.bks), record]
-      });
-    } else {
-      await save({
-        rx: [...arr(x.rx), record]
-      });
-    }
+    await save(
+      data.type === 'BK'
+        ? { bks: [...arr(x.bks), record] }
+        : { rx: [...arr(x.rx), record] }
+    );
   });
 
   handle('visitForm', async form => {
@@ -1711,9 +1165,7 @@ function bind() {
       throw Error('Informe a data da consulta.');
     }
 
-    await save({
-      visits: [...arr(x.visits), data]
-    });
+    await save({ visits: [...arr(x.visits), data] });
   });
 
   handle('visitEditForm', async form => {
@@ -1733,7 +1185,6 @@ function bind() {
     };
 
     await save({ visits });
-
     view = 'consultas';
     render();
   });
@@ -1777,7 +1228,7 @@ function bind() {
   });
 }
 
-/* LOGIN E NAVEGAÇÃO */
+/* LOGIN */
 
 $('#loginForm').onsubmit = e => {
   e.preventDefault();
@@ -1797,7 +1248,6 @@ $('#loginForm').onsubmit = e => {
     $('#password').value = '';
 
     view = 'painel';
-
     await refresh();
   });
 };
@@ -1807,7 +1257,6 @@ $('#logout').onclick = () => safe(async () => {
 
   patients = [];
   selected = '';
-
   $('#app').hidden = true;
   $('#login').hidden = false;
   $('#logout').hidden = true;
@@ -1846,14 +1295,11 @@ $('#month').innerHTML = MONTHS.map(
     `<option value="${index}">${name}</option>`
 ).join('');
 
-installStyle();
-
 api('/api/me')
   .then(async () => {
     $('#login').hidden = true;
     $('#app').hidden = false;
     $('#logout').hidden = false;
-
     await refresh();
   })
   .catch(error => {
