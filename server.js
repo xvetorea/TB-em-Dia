@@ -64,7 +64,10 @@ const pool = new Pool({
 
   connectionString: DATABASE_URL,
 
-  ssl: { rejectUnauthorized: true },
+  ssl: {
+  rejectUnauthorized: true,
+  ca: require('fs').readFileSync('/etc/secrets/prod-ca-2021.crt', 'utf8')
+},
 
   max: 5,
 
