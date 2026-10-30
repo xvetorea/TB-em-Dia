@@ -1,1 +1,89 @@
-<!doctype html><html lang="pt-BR"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>TB em Dia</title><meta name="theme-color" content="#0756c7"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="TB em Dia"><link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/icon-192.png"><link rel="stylesheet" href="/style.css"></head><body><header><strong>🫁 TB em Dia</strong><span>Enfermagem • Vigilância • APS</span><button id="logout" hidden>Sair</button></header><main><section id="login"><div class="login-brand">✚ TB <span>em Dia</span></div><h1>Entrar</h1><p>Seu acompanhamento em um só lugar. Entre com seu acesso individual de desenvolvimento.</p><form id="loginForm"><label>Usuário<input id="username" autocomplete="username" required></label><label>Senha<input id="password" type="password" autocomplete="current-password" required></label><button>Entrar com segurança</button></form><p class="error" id="loginError"></p></section><section id="app" hidden><div class="toolbar"><select id="patient"></select><button id="new">+ Paciente</button></div><nav><button data-view="painel">📊 Painel</button><button data-view="ficha">👤 Paciente</button><button data-view="calendario">💊 TDO / Calendário</button><button data-view="consultas">📆 Consultas</button><button data-view="exames">🔬 Exames</button><button data-view="historico">📋 Histórico</button><button data-view="faltas">🚨 Faltas / Busca ativa</button><button data-view="retiradas">📦 Retiradas</button><button data-view="tratamento">⚕️ Fases e Peso</button></nav><div class="toolbar"><select id="year"><option>2026</option><option>2027</option></select><select id="month"></select></div><div id="content"></div><p class="foot">Atenção: sistema em desenvolvimento. Não substituir prontuário oficial, prescrição ou decisão clínica. Utilização institucional com dados identificáveis somente após autorização, análise de segurança, políticas de backup e LGPD.</p></section></main><script src="/app.js" defer></script><script>if("serviceWorker" in navigator)navigator.serviceWorker.register("/sw.js").catch(()=>{});</script></body></html>
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>TB em Dia</title>
+<meta name="theme-color" content="#087e90">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="TB em Dia">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/icon-192.png">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+
+<header class="site-header">
+  <div class="brand">
+    <strong>🫁 TB em Dia</strong>
+    <span>Enfermagem • Vigilância • APS</span>
+  </div>
+  <button id="logout" type="button" hidden>Sair</button>
+</header>
+
+<main>
+
+<section id="login">
+  <div class="login-brand">🫁 TB <span>em Dia</span></div>
+  <h1>Bem-vindo!</h1>
+  <p>Acompanhamento do tratamento da tuberculose em um só lugar.</p>
+
+  <form id="loginForm">
+    <label>Usuário
+      <input id="username" autocomplete="username" required>
+    </label>
+
+    <label>Senha
+      <input id="password" type="password" autocomplete="current-password" required>
+    </label>
+
+    <button type="submit">Entrar</button>
+  </form>
+
+  <p class="error" id="loginError"></p>
+</section>
+
+<section id="app" hidden>
+
+  <div class="toolbar patient-toolbar">
+    <label class="toolbar-label">
+      Paciente selecionado
+      <select id="patient"></select>
+    </label>
+
+    <button id="new" type="button">➕ Paciente</button>
+  </div>
+
+  <div class="toolbar date-toolbar">
+    <label class="toolbar-label">
+      Ano
+      <select id="year">
+        <option value="2025">2025</option>
+        <option value="2026">2026</option>
+        <option value="2027">2027</option>
+        <option value="2028">2028</option>
+      </select>
+    </label>
+
+    <label class="toolbar-label">
+      Mês
+      <select id="month"></select>
+    </label>
+  </div>
+
+  <div id="content"></div>
+
+  <p class="foot">
+    Protótipo em desenvolvimento.
+    Não substitui o prontuário oficial ou a avaliação clínica.
+    O uso de dados reais depende de autorização institucional,
+    medidas de segurança e adequação à LGPD.
+  </p>
+
+</section>
+
+</main>
+
+<script src="/app.js" defer></script>
+</body>
+</html>
