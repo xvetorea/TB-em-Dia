@@ -10,6 +10,8 @@ const { Pool } = require('pg');
 
 const crypto = require('crypto');
 
+const fs = require('fs');
+
 const path = require('path');
 
 const app = express();
@@ -26,6 +28,8 @@ const DATABASE_URL = process.env.DATABASE_URL;
 
 const NODE_ENV = process.env.NODE_ENV || 'development';
 
+const COOKIE = 'tb_session';
+
 if (
 
   !LOGIN_USER ||
@@ -38,7 +42,7 @@ if (
 
 ) {
 
-  console.error('Variáveis de autenticação ausentes ou inválidas.');
+  console.error('Configuração de autenticação inválida.');
 
   process.exit(1);
 
@@ -46,7 +50,7 @@ if (
 
 if (LOGIN_PASSWORD.length < 16) {
 
-  console.error('A senha de login precisa de pelo menos 16 caracteres.');
+  console.error('A senha precisa de pelo menos 16 caracteres.');
 
   process.exit(1);
 
@@ -54,7 +58,17 @@ if (LOGIN_PASSWORD.length < 16) {
 
 if (!DATABASE_URL) {
 
-  console.error('Configure DATABASE_URL no Render.');
+  console.error('DATABASE_URL não configurada.');
+
+  process.exit(1);
+
+}
+
+const caPath = '/etc/secrets/prod-ca-2021.crt';
+
+if (!fs.existsSync(caPath)) {
+
+  console.error('Certificado do banco não encontrado.');
 
   process.exit(1);
 
@@ -65,9 +79,12 @@ const pool = new Pool({
   connectionString: DATABASE_URL,
 
   ssl: {
-  rejectUnauthorized: true,
-  ca: require('fs').readFileSync('/etc/secrets/prod-ca-2021.crt', 'utf8')
-},
+
+    rejectUnauthorized: true,
+
+    ca: fs.readFileSync(caPath, 'utf8')
+
+  },
 
   max: 5,
 
@@ -77,11 +94,83 @@ const pool = new Pool({
 
 });
 
+const FIELDS = [
+
+  'name',
+
+  'start',
+
+  'sinan',
+
+  'pront',
+
+  'phase',
+
+  'status',
+
+  'scheme',
+
+  'mode',
+
+  'careSite',
+
+  'expectedEnd',
+
+  'actualEnd',
+
+  'outcome',
+
+  'weightHistory',
+
+  'bks',
+
+  'rx',
+
+  'visits',
+
+  'pickups',
+
+  'contacts',
+
+  'events',
+
+  'dayRecords',
+
+  'phaseHistory',
+
+  'notes'
+
+];
+
+const ARRAY_FIELDS = [
+
+  'weightHistory',
+
+  'bks',
+
+  'rx',
+
+  'visits',
+
+  'pickups',
+
+  'contacts',
+
+  'events',
+
+  'phaseHistory'
+
+];
+
+const STRING_FIELDS = FIELDS.filter(
+
+  k => !ARRAY_FIELDS.includes(k) && k !== 'dayRecords'
+
+);
+
 function hashIdentifier(value) {
 
-  return crypto
-
-    .createHash('sha256')
+  return crypto.createHash('sha256')
 
     .update(String(value))
 
@@ -124,6 +213,210 @@ function checkPassword(value, stored) {
     return false;
 
   }
+
+}
+
+function validDate(value) {
+
+  if (value === '') return true;
+
+  if (
+
+    typeof value !== 'string' ||
+
+    !/^\d{4}-\d{2}-\d{2}$/.test(value)
+
+  ) return false;
+
+  const d = new Date(value + 'T12:00:00Z');
+
+  return !Number.isNaN(d.getTime()) &&
+
+    d.toISOString().slice(0, 10) === value;
+
+}
+
+function validatePatch(patch) {
+
+  for (const [key, value] of Object.entries(patch)) {
+
+    if (STRING_FIELDS.includes(key)) {
+
+      if (
+
+        typeof value !== 'string' ||
+
+        value.length > (key === 'notes' ? 10000 : 500)
+
+      ) {
+
+        return `Campo inválido: ${key}`;
+
+      }
+
+    }
+
+    if (ARRAY_FIELDS.includes(key)) {
+
+      if (!Array.isArray(value) || value.length > 5000) {
+
+        return `Lista inválida: ${key}`;
+
+      }
+
+      if (value.some(item =>
+
+        !item ||
+
+        typeof item !== 'object' ||
+
+        Array.isArray(item)
+
+      )) {
+
+        return `Registro inválido em ${key}`;
+
+      }
+
+    }
+
+    if (key === 'dayRecords') {
+
+      if (
+
+        !value ||
+
+        typeof value !== 'object' ||
+
+        Array.isArray(value) ||
+
+        Object.keys(value).length > 5000
+
+      ) {
+
+        return 'Calendário inválido';
+
+      }
+
+      const allowedMarks = [
+
+        'tdo',
+
+        'presenca',
+
+        'falta',
+
+        'informada',
+
+        'retirada',
+
+        ''
+
+      ];
+
+      for (const [date, mark] of Object.entries(value)) {
+
+        if (
+
+          !validDate(date) ||
+
+          !allowedMarks.includes(mark)
+
+        ) {
+
+          return 'Data ou marcação inválida no calendário';
+
+        }
+
+      }
+
+    }
+
+  }
+
+  if (
+
+    patch.name !== undefined &&
+
+    (!patch.name.trim() || patch.name.length > 200)
+
+  ) {
+
+    return 'Nome inválido';
+
+  }
+
+  for (const field of [
+
+    'start',
+
+    'expectedEnd',
+
+    'actualEnd'
+
+  ]) {
+
+    if (
+
+      patch[field] !== undefined &&
+
+      !validDate(patch[field])
+
+    ) {
+
+      return `Data inválida: ${field}`;
+
+    }
+
+  }
+
+  if (
+
+    patch.phase !== undefined &&
+
+    ![
+
+      'Não informada',
+
+      'Intensiva',
+
+      'Manutenção',
+
+      'Intensiva prolongada',
+
+      'Encerrado'
+
+    ].includes(patch.phase)
+
+  ) {
+
+    return 'Fase inválida';
+
+  }
+
+  if (
+
+    patch.status !== undefined &&
+
+    ![
+
+      'Ativo',
+
+      'Pausado',
+
+      'Abandono',
+
+      'Encerrado'
+
+    ].includes(patch.status)
+
+  ) {
+
+    return 'Situação inválida';
+
+  }
+
+  return null;
 
 }
 
@@ -179,23 +472,37 @@ async function initializeDatabase() {
 
   `);
 
-  await pool.query(
+  const existing = await pool.query(
 
-    `INSERT INTO users (id, user_hash, password_hash)
-
-     VALUES (1, $1, $2)
-
-     ON CONFLICT (id) DO NOTHING`,
-
-    [
-
-      hashIdentifier(LOGIN_USER),
-
-      hashPassword(LOGIN_PASSWORD)
-
-    ]
+    'SELECT id FROM users WHERE id = 1'
 
   );
+
+  if (!existing.rows.length) {
+
+    await pool.query(
+
+      `INSERT INTO users
+
+       (id, user_hash, password_hash)
+
+       VALUES (1, $1, $2)
+
+       ON CONFLICT (id) DO NOTHING`,
+
+      [
+
+        hashIdentifier(LOGIN_USER),
+
+        hashPassword(LOGIN_PASSWORD)
+
+      ]
+
+    );
+
+  }
+
+  console.log('Banco de dados disponível.');
 
 }
 
@@ -239,7 +546,7 @@ app.use('/api', (req, res, next) => {
 
 });
 
-const limiter = rateLimit({
+const loginLimiter = rateLimit({
 
   windowMs: 15 * 60 * 1000,
 
@@ -251,35 +558,27 @@ const limiter = rateLimit({
 
 });
 
-app.use('/api/login', limiter);
-
-const COOKIE = 'tb_session';
+app.use('/api/login', loginLimiter);
 
 function parseCookies(req) {
 
-  return Object.fromEntries(
+  const result = {};
 
-    (req.headers.cookie || '')
+  for (const part of (req.headers.cookie || '').split(';')) {
 
-      .split(';')
+    const index = part.indexOf('=');
 
-      .filter(Boolean)
+    if (index < 1) continue;
 
-      .map(item => {
+    const key = part.slice(0, index).trim();
 
-        const index = item.indexOf('=');
+    const value = part.slice(index + 1).trim();
 
-        return [
+    result[key] = value;
 
-          item.slice(0, index).trim(),
+  }
 
-          item.slice(index + 1).trim()
-
-        ];
-
-      })
-
-  );
+  return result;
 
 }
 
@@ -293,7 +592,7 @@ async function requireAuth(req, res, next) {
 
       return res.status(401).json({
 
-        error: 'Sessão necessária'
+        error: 'Faça login novamente'
 
       });
 
@@ -319,7 +618,7 @@ async function requireAuth(req, res, next) {
 
       !session ||
 
-      Number(session.expires_at) < Date.now()
+      Number(session.expires_at) <= Date.now()
 
     ) {
 
@@ -383,23 +682,21 @@ app.post('/api/login', csrf, async (req, res, next) => {
 
       user &&
 
-      typeof username === 'string'
+      typeof username === 'string' &&
+
+      typeof password === 'string'
 
     ) {
 
       const supplied = Buffer.from(
 
-        hashIdentifier(username),
-
-        'hex'
+        hashIdentifier(username), 'hex'
 
       );
 
       const expected = Buffer.from(
 
-        user.user_hash,
-
-        'hex'
+        user.user_hash, 'hex'
 
       );
 
@@ -417,13 +714,7 @@ app.post('/api/login', csrf, async (req, res, next) => {
 
       !validUsername ||
 
-      !checkPassword(
-
-        String(password || ''),
-
-        user.password_hash
-
-      )
+      !checkPassword(password || '', user.password_hash)
 
     ) {
 
@@ -541,21 +832,17 @@ app.get(
 
          FROM patients
 
-         ORDER BY created_at`
+         ORDER BY created_at, id`
 
       );
 
-      res.json(
+      res.json(result.rows.map(row => ({
 
-        result.rows.map(row => ({
+        ...row.data,
 
-          id: row.id,
+        id: row.id
 
-          ...row.data
-
-        }))
-
-      );
+      })));
 
     } catch (error) {
 
@@ -593,7 +880,45 @@ app.post(
 
         return res.status(400).json({
 
-          error: 'Nome inválido'
+          error: 'Informe um nome válido'
+
+        });
+
+      }
+
+      for (const key of ['start', 'sinan', 'pront']) {
+
+        if (
+
+          input[key] !== undefined &&
+
+          typeof input[key] !== 'string'
+
+        ) {
+
+          return res.status(400).json({
+
+            error: `Campo inválido: ${key}`
+
+          });
+
+        }
+
+      }
+
+      if (
+
+        !validDate(input.start || '') ||
+
+        String(input.sinan || '').length > 500 ||
+
+        String(input.pront || '').length > 500
+
+      ) {
+
+        return res.status(400).json({
+
+          error: 'Dados de cadastro inválidos'
 
         });
 
@@ -613,9 +938,19 @@ app.post(
 
         phase: 'Não informada',
 
+        status: 'Ativo',
+
         scheme: 'Não informado',
 
         mode: 'Não informado',
+
+        careSite: 'Não informado',
+
+        expectedEnd: '',
+
+        actualEnd: '',
+
+        outcome: 'Não informado',
 
         weightHistory: [],
 
@@ -659,9 +994,9 @@ app.post(
 
           `INSERT INTO audit (patient_id, action)
 
-           VALUES ($1, $2)`,
+           VALUES ($1, 'create')`,
 
-          [id, 'create']
+          [id]
 
         );
 
@@ -681,9 +1016,9 @@ app.post(
 
       res.status(201).json({
 
-        id,
+        ...patient,
 
-        ...patient
+        id
 
       });
 
@@ -707,9 +1042,79 @@ app.put(
 
   async (req, res, next) => {
 
-    const client = await pool.connect();
+    let client;
 
     try {
+
+      const input = req.body;
+
+      if (
+
+        !input ||
+
+        typeof input !== 'object' ||
+
+        Array.isArray(input)
+
+      ) {
+
+        return res.status(400).json({
+
+          error: 'Dados inválidos'
+
+        });
+
+      }
+
+      const unknown = Object.keys(input)
+
+        .filter(key => !FIELDS.includes(key));
+
+      if (unknown.length) {
+
+        return res.status(400).json({
+
+          error: 'Campos não permitidos: ' + unknown.join(', ')
+
+        });
+
+      }
+
+      const patch = {};
+
+      for (const key of FIELDS) {
+
+        if (Object.prototype.hasOwnProperty.call(input, key)) {
+
+          patch[key] = input[key];
+
+        }
+
+      }
+
+      const validationError = validatePatch(patch);
+
+      if (validationError) {
+
+        return res.status(400).json({
+
+          error: validationError
+
+        });
+
+      }
+
+      if (JSON.stringify(patch).length > 120000) {
+
+        return res.status(413).json({
+
+          error: 'Registro excede o limite permitido'
+
+        });
+
+      }
+
+      client = await pool.connect();
 
       await client.query('BEGIN');
 
@@ -733,113 +1138,13 @@ app.put(
 
         return res.status(404).json({
 
-          error: 'Não encontrado'
+          error: 'Paciente não encontrado'
 
         });
 
       }
 
       const previous = result.rows[0].data;
-
-      const input = req.body || {};
-
-      const allowed = [
-
-        'name',
-
-        'start',
-
-        'sinan',
-
-        'pront',
-
-        'phase',
-
-        'scheme',
-
-        'mode',
-
-        'weightHistory',
-
-        'bks',
-
-        'rx',
-
-        'visits',
-
-        'pickups',
-
-        'contacts',
-
-        'events',
-
-        'dayRecords',
-
-        'phaseHistory',
-
-        'notes'
-
-      ];
-
-      const patch = {};
-
-      for (const key of allowed) {
-
-        if (
-
-          Object.prototype.hasOwnProperty.call(
-
-            input,
-
-            key
-
-          )
-
-        ) {
-
-          patch[key] = input[key];
-
-        }
-
-      }
-
-      if (
-
-        patch.name !== undefined &&
-
-        (
-
-          typeof patch.name !== 'string' ||
-
-          !patch.name.trim() ||
-
-          patch.name.length > 200
-
-        )
-
-      ) {
-
-        await client.query('ROLLBACK');
-
-        return res.status(400).json({
-
-          error: 'Nome inválido'
-
-        });
-
-      }
-
-      if (JSON.stringify(patch).length > 120000) {
-
-        await client.query('ROLLBACK');
-
-        return res.status(413).json({
-
-          error: 'Registro excede limite'
-
-        });
-
-      }
 
       const updated = {
 
@@ -848,6 +1153,42 @@ app.put(
         ...patch
 
       };
+
+      if (
+
+        updated.status === 'Encerrado' &&
+
+        updated.phase !== 'Encerrado'
+
+      ) {
+
+        await client.query('ROLLBACK');
+
+        return res.status(400).json({
+
+          error: 'Encerramento incompatível com a fase'
+
+        });
+
+      }
+
+      if (
+
+        updated.status === 'Encerrado' &&
+
+        (!updated.actualEnd || !validDate(updated.actualEnd))
+
+      ) {
+
+        await client.query('ROLLBACK');
+
+        return res.status(400).json({
+
+          error: 'Informe a data de encerramento'
+
+        });
+
+      }
 
       await client.query(
 
@@ -869,6 +1210,8 @@ app.put(
 
       );
 
+      const changes = Object.keys(patch);
+
       await client.query(
 
         `INSERT INTO audit
@@ -883,7 +1226,7 @@ app.put(
 
           'update',
 
-          Object.keys(patch).join(',')
+          changes.join(',')
 
         ]
 
@@ -893,25 +1236,29 @@ app.put(
 
       res.json({
 
-        id: req.params.id,
+        ...updated,
 
-        ...updated
+        id: req.params.id
 
       });
 
     } catch (error) {
 
-      try {
+      if (client) {
 
-        await client.query('ROLLBACK');
+        try {
 
-      } catch {}
+          await client.query('ROLLBACK');
+
+        } catch {}
+
+      }
 
       next(error);
 
     } finally {
 
-      client.release();
+      if (client) client.release();
 
     }
 
@@ -979,11 +1326,7 @@ app.use((error, req, res, next) => {
 
   console.error('Erro interno:', error.message);
 
-  if (res.headersSent) {
-
-    return next(error);
-
-  }
+  if (res.headersSent) return next(error);
 
   res.status(500).json({
 
@@ -1001,23 +1344,13 @@ async function main() {
 
     app.listen(PORT, () => {
 
-      console.log(
-
-        `TB em Dia iniciado na porta ${PORT}`
-
-      );
+      console.log(`TB em Dia iniciado na porta ${PORT}`);
 
     });
 
   } catch (error) {
 
-    console.error(
-
-      'Falha ao iniciar o banco de dados:',
-
-      error.message
-
-    );
+    console.error('Falha ao iniciar:', error.message);
 
     process.exit(1);
 
