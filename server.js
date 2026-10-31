@@ -1,6 +1,24 @@
 
 'use strict';
 
+/*
+ TB EM DIA
+ Servidor Node.js + Express + PostgreSQL
+
+ UBS Costa Melo
+
+ Recursos:
+ - Autenticação e sessões
+ - Cadastro e atualização de pacientes
+ - Tratamento e acompanhamento
+ - Exames e controle mensal de BK
+ - Consultas e busca ativa
+ - Calendário TDO auditado
+ - Histórico de alterações
+
+ Protótipo para testes com dados fictícios.
+*/
+
 const express = require('express');
 const helmet = require('helmet');
 const rateLimit = require('express-rate-limit');
@@ -17,7 +35,13 @@ const LOGIN_PASSWORD = process.env.TB_ADMIN_PASSWORD;
 const SESSION_SECRET = process.env.TB_SESSION_SECRET;
 const DATABASE_URL = process.env.DATABASE_URL;
 const NODE_ENV = process.env.NODE_ENV || 'development';
+
 const COOKIE = 'tb_session';
+const SESSION_DURATION = 8 * 60 * 60 * 1000;
+
+const caPath = '/etc/secrets/prod-ca-2021.crt';
+
+/* CONFIGURAÇÕES OBRIGATÓRIAS */
 
 if (
   !LOGIN_USER ||
@@ -39,12 +63,12 @@ if (!DATABASE_URL) {
   process.exit(1);
 }
 
-const caPath = '/etc/secrets/prod-ca-2021.crt';
-
 if (!fs.existsSync(caPath)) {
   console.error('Certificado do banco não encontrado.');
   process.exit(1);
 }
+
+/* CONEXÃO COM O SUPABASE */
 
 const pool = new Pool({
   connectionString: DATABASE_URL,
@@ -56,6 +80,8 @@ const pool = new Pool({
   connectionTimeoutMillis: 10000,
   idleTimeoutMillis: 30000
 });
+
+/* CAMPOS PERMITIDOS */
 
 const FIELDS = [
   'name',
@@ -79,7 +105,15 @@ const FIELDS = [
   'events',
   'dayRecords',
   'phaseHistory',
-  'notes'
+  'notes',
+
+  /*
+   Controle mensal complementar de BK.
+
+   Não substitui o histórico de exames
+   já existente no campo bks.
+  */
+  'bkTracking'
 ];
 
 const ARRAY_FIELDS = [
@@ -93,9 +127,15 @@ const ARRAY_FIELDS = [
   'phaseHistory'
 ];
 
+const OBJECT_FIELDS = [
+  'dayRecords',
+  'bkTracking'
+];
+
 const STRING_FIELDS = FIELDS.filter(
-  key => !ARRAY_FIELDS.includes(key) &&
-    key !== 'dayRecords'
+  key =>
+    !ARRAY_FIELDS.includes(key) &&
+    !OBJECT_FIELDS.includes(key)
 );
 
 const ALLOWED_MARKS = [
@@ -106,8 +146,33 @@ const ALLOWED_MARKS = [
   'retirada'
 ];
 
+const BK_STATUSES = [
+  'Não avaliado',
+  'Indicado',
+  'Pendente',
+  'Coletado',
+  'Resultado disponível',
+  'Não indicado'
+];
+
+/* FUNÇÕES AUXILIARES */
+
+function isObject(value) {
+  return value !== null &&
+    typeof value === 'object' &&
+    !Array.isArray(value);
+}
+
+function hasOwn(object, key) {
+  return Object.prototype.hasOwnProperty.call(
+    object,
+    key
+  );
+}
+
 function hashIdentifier(value) {
-  return crypto.createHash('sha256')
+  return crypto
+    .createHash('sha256')
     .update(String(value))
     .digest('hex');
 }
@@ -117,7 +182,9 @@ function hashPassword(
   salt = crypto.randomBytes(16).toString('hex')
 ) {
   return salt + ':' +
-    crypto.scryptSync(value, salt, 64).toString('hex');
+    crypto
+      .scryptSync(value, salt, 64)
+      .toString('hex');
 }
 
 function checkPassword(value, stored) {
@@ -126,11 +193,19 @@ function checkPassword(value, stored) {
 
     if (!salt || !hex) return false;
 
-    const a = crypto.scryptSync(value, salt, 64);
-    const b = Buffer.from(hex, 'hex');
+    const supplied = crypto.scryptSync(
+      value,
+      salt,
+      64
+    );
 
-    return a.length === b.length &&
-      crypto.timingSafeEqual(a, b);
+    const expected = Buffer.from(hex, 'hex');
+
+    return supplied.length === expected.length &&
+      crypto.timingSafeEqual(
+        supplied,
+        expected
+      );
   } catch {
     return false;
   }
@@ -146,7 +221,9 @@ function validDate(value) {
     return false;
   }
 
-  const date = new Date(value + 'T12:00:00Z');
+  const date = new Date(
+    value + 'T12:00:00Z'
+  );
 
   return !Number.isNaN(date.getTime()) &&
     date.toISOString().slice(0, 10) === value;
@@ -158,33 +235,119 @@ function validCalendarDate(value) {
     validDate(value);
 }
 
-function isObject(value) {
-  return value !== null &&
-    typeof value === 'object' &&
-    !Array.isArray(value);
+function validMonth(value) {
+  return typeof value === 'string' &&
+    /^\d{4}-(0[1-9]|1[0-2])$/.test(value);
 }
 
-function sameValue(a, b) {
-  return JSON.stringify(a) === JSON.stringify(b);
+function validOptionalString(value, max = 500) {
+  return typeof value === 'string' &&
+    value.length <= max;
+}
+
+function validBkTracking(value) {
+  if (
+    !isObject(value) ||
+    Object.keys(value).length > 120
+  ) {
+    return false;
+  }
+
+  for (const [month, record] of Object.entries(value)) {
+    if (!validMonth(month)) return false;
+
+    if (!isObject(record)) return false;
+
+    const allowedKeys = [
+      'status',
+      'date',
+      'result',
+      'notes',
+      'reason'
+    ];
+
+    if (
+      Object.keys(record).some(
+        key => !allowedKeys.includes(key)
+      )
+    ) {
+      return false;
+    }
+
+    if (
+      !BK_STATUSES.includes(record.status)
+    ) {
+      return false;
+    }
+
+    if (
+      record.date !== undefined &&
+      !validDate(record.date)
+    ) {
+      return false;
+    }
+
+    if (
+      record.result !== undefined &&
+      !validOptionalString(record.result)
+    ) {
+      return false;
+    }
+
+    if (
+      record.notes !== undefined &&
+      !validOptionalString(record.notes, 2000)
+    ) {
+      return false;
+    }
+
+    if (
+      record.reason !== undefined &&
+      !validOptionalString(record.reason, 2000)
+    ) {
+      return false;
+    }
+
+    if (
+      record.status === 'Não indicado' &&
+      !String(record.reason || '').trim()
+    ) {
+      return false;
+    }
+  }
+
+  return true;
 }
 
 function validatePatch(patch) {
   for (const [key, value] of Object.entries(patch)) {
+    if (!FIELDS.includes(key)) {
+      return `Campo não permitido: ${key}`;
+    }
+
     if (STRING_FIELDS.includes(key)) {
-      if (
-        typeof value !== 'string' ||
-        value.length > (key === 'notes' ? 10000 : 500)
-      ) {
+      const max = key === 'notes'
+        ? 10000
+        : key === 'name'
+          ? 200
+          : 500;
+
+      if (!validOptionalString(value, max)) {
         return `Campo inválido: ${key}`;
       }
     }
 
     if (ARRAY_FIELDS.includes(key)) {
-      if (!Array.isArray(value) || value.length > 5000) {
+      if (
+        !Array.isArray(value) ||
+        value.length > 5000
+      ) {
         return `Lista inválida: ${key}`;
       }
 
-      if (value.some(item => !isObject(item))) {
+      if (
+        value.some(item => !isObject(item))
+      ) {
         return `Registro inválido em ${key}`;
       }
     }
@@ -206,11 +369,18 @@ function validatePatch(patch) {
         }
       }
     }
+
+    if (
+      key === 'bkTracking' &&
+      !validBkTracking(value)
+    ) {
+      return 'Acompanhamento mensal de BK inválido';
+    }
   }
 
   if (
     patch.name !== undefined &&
-    (!patch.name.trim() || patch.name.length > 200)
+    !patch.name.trim()
   ) {
     return 'Nome inválido';
   }
@@ -255,6 +425,8 @@ function validatePatch(patch) {
 
   return null;
 }
+
+/* INICIALIZAÇÃO DO BANCO */
 
 async function initializeDatabase() {
   await pool.query(`
@@ -317,8 +489,20 @@ async function initializeDatabase() {
     );
   }
 
+  /*
+   Remove apenas sessões expiradas.
+   Não altera os cadastros de pacientes.
+  */
+
+  await pool.query(
+    'DELETE FROM sessions WHERE expires_at <= $1',
+    [Date.now()]
+  );
+
   console.log('Banco de dados disponível.');
 }
+
+/* SEGURANÇA HTTP */
 
 app.disable('x-powered-by');
 app.set('trust proxy', 1);
@@ -337,7 +521,9 @@ app.use(helmet({
   }
 }));
 
-app.use(express.json({ limit: '150kb' }));
+app.use(express.json({
+  limit: '150kb'
+}));
 
 app.use('/api', (req, res, next) => {
   res.set('Cache-Control', 'no-store');
@@ -353,10 +539,14 @@ const loginLimiter = rateLimit({
 
 app.use('/api/login', loginLimiter);
 
+/* COOKIES E SESSÕES */
+
 function parseCookies(req) {
   const result = {};
 
-  for (const part of (req.headers.cookie || '').split(';')) {
+  for (const part of (
+    req.headers.cookie || ''
+  ).split(';')) {
     const index = part.indexOf('=');
 
     if (index < 1) continue;
@@ -411,7 +601,9 @@ async function requireAuth(req, res, next) {
 
 function csrf(req, res, next) {
   const origin = req.get('origin');
-  const base = `${req.protocol}://${req.get('host')}`;
+
+  const base =
+    `${req.protocol}://${req.get('host')}`;
 
   if (origin && origin !== base) {
     return res.status(403).json({
@@ -422,69 +614,89 @@ function csrf(req, res, next) {
   next();
 }
 
-app.post('/api/login', csrf, async (req, res, next) => {
-  try {
-    const { username, password } = req.body || {};
+/* LOGIN */
 
-    const result = await pool.query(
-      'SELECT * FROM users WHERE id = 1'
-    );
+app.post(
+  '/api/login',
+  csrf,
+  async (req, res, next) => {
+    try {
+      const { username, password } = req.body || {};
 
-    const user = result.rows[0];
-    let validUsername = false;
-
-    if (
-      user &&
-      typeof username === 'string' &&
-      typeof password === 'string'
-    ) {
-      const supplied = Buffer.from(
-        hashIdentifier(username), 'hex'
+      const result = await pool.query(
+        'SELECT * FROM users WHERE id = 1'
       );
 
-      const expected = Buffer.from(
-        user.user_hash, 'hex'
+      const user = result.rows[0];
+
+      let validUsername = false;
+
+      if (
+        user &&
+        typeof username === 'string' &&
+        typeof password === 'string'
+      ) {
+        const supplied = Buffer.from(
+          hashIdentifier(username),
+          'hex'
+        );
+
+        const expected = Buffer.from(
+          user.user_hash,
+          'hex'
+        );
+
+        validUsername =
+          supplied.length === expected.length &&
+          crypto.timingSafeEqual(
+            supplied,
+            expected
+          );
+      }
+
+      if (
+        !user ||
+        !validUsername ||
+        !checkPassword(
+          password || '',
+          user.password_hash
+        )
+      ) {
+        return res.status(401).json({
+          error: 'Usuário ou senha inválidos'
+        });
+      }
+
+      const token = crypto
+        .randomBytes(32)
+        .toString('hex');
+
+      await pool.query(
+        `INSERT INTO sessions
+         (token_hash, expires_at)
+         VALUES ($1, $2)`,
+        [
+          hashIdentifier(token),
+          Date.now() + SESSION_DURATION
+        ]
       );
 
-      validUsername =
-        supplied.length === expected.length &&
-        crypto.timingSafeEqual(supplied, expected);
-    }
-
-    if (
-      !user ||
-      !validUsername ||
-      !checkPassword(password || '', user.password_hash)
-    ) {
-      return res.status(401).json({
-        error: 'Usuário ou senha inválidos'
+      res.cookie(COOKIE, token, {
+        httpOnly: true,
+        sameSite: 'strict',
+        secure: NODE_ENV === 'production',
+        maxAge: SESSION_DURATION,
+        path: '/'
       });
+
+      res.json({ ok: true });
+    } catch (error) {
+      next(error);
     }
-
-    const token = crypto.randomBytes(32).toString('hex');
-
-    await pool.query(
-      `INSERT INTO sessions (token_hash, expires_at)
-       VALUES ($1, $2)`,
-      [
-        hashIdentifier(token),
-        Date.now() + 8 * 3600000
-      ]
-    );
-
-    res.cookie(COOKIE, token, {
-      httpOnly: true,
-      sameSite: 'strict',
-      secure: NODE_ENV === 'production',
-      maxAge: 8 * 3600000,
-      path: '/'
-    });
-
-    res.json({ ok: true });
-  } catch (error) {
-    next(error);
   }
-});
+);
+
+/* SAIR */
 
 app.post(
   '/api/logout',
@@ -493,7 +705,8 @@ app.post(
   async (req, res, next) => {
     try {
       await pool.query(
-        'DELETE FROM sessions WHERE token_hash = $1',
+        `DELETE FROM sessions
+         WHERE token_hash = $1`,
         [req.tokenHash]
       );
 
@@ -510,9 +723,17 @@ app.post(
   }
 );
 
-app.get('/api/me', requireAuth, (req, res) => {
-  res.json({ ok: true });
-});
+/* VERIFICAR SESSÃO */
+
+app.get(
+  '/api/me',
+  requireAuth,
+  (req, res) => {
+    res.json({ ok: true });
+  }
+);
+
+/* LISTAR PACIENTES */
 
 app.get(
   '/api/patients',
@@ -525,15 +746,19 @@ app.get(
          ORDER BY created_at, id`
       );
 
-      res.json(result.rows.map(row => ({
-        ...row.data,
-        id: row.id
-      })));
+      res.json(
+        result.rows.map(row => ({
+          ...row.data,
+          id: row.id
+        }))
+      );
     } catch (error) {
       next(error);
     }
   }
 );
+
+/* CADASTRAR PACIENTE */
 
 app.post(
   '/api/patients',
@@ -553,7 +778,11 @@ app.post(
         });
       }
 
-      for (const key of ['start', 'sinan', 'pront']) {
+      for (const key of [
+        'start',
+        'sinan',
+        'pront'
+      ]) {
         if (
           input[key] !== undefined &&
           typeof input[key] !== 'string'
@@ -598,6 +827,7 @@ app.post(
         events: [],
         dayRecords: {},
         phaseHistory: [],
+        bkTracking: {},
         notes: ''
       };
 
@@ -609,11 +839,15 @@ app.post(
         await client.query(
           `INSERT INTO patients (id, data)
            VALUES ($1, $2::jsonb)`,
-          [id, JSON.stringify(patient)]
+          [
+            id,
+            JSON.stringify(patient)
+          ]
         );
 
         await client.query(
-          `INSERT INTO audit (patient_id, action)
+          `INSERT INTO audit
+           (patient_id, action)
            VALUES ($1, 'create')`,
           [id]
         );
@@ -636,12 +870,7 @@ app.post(
   }
 );
 
-/*
-  ROTA ESPECÍFICA DO TDO
-
-  A atualização é feita dentro de uma transação.
-  Cada mudança é registrada em tdo_audit.
-*/
+/* CALENDÁRIO TDO AUDITADO */
 
 app.patch(
   '/api/patients/:id/tdo',
@@ -656,7 +885,7 @@ app.patch(
       if (
         !isObject(input) ||
         !validCalendarDate(input.date) ||
-        !Object.prototype.hasOwnProperty.call(input, 'mark') ||
+        !hasOwn(input, 'mark') ||
         !(
           input.mark === null ||
           ALLOWED_MARKS.includes(input.mark)
@@ -667,9 +896,10 @@ app.patch(
         });
       }
 
-      const reason = input.reason === undefined
-        ? ''
-        : input.reason;
+      const reason =
+        input.reason === undefined
+          ? ''
+          : input.reason;
 
       if (
         typeof reason !== 'string' ||
@@ -683,7 +913,9 @@ app.patch(
       if (
         input.expectedMark !== undefined &&
         input.expectedMark !== null &&
-        !ALLOWED_MARKS.includes(input.expectedMark)
+        !ALLOWED_MARKS.includes(
+          input.expectedMark
+        )
       ) {
         return res.status(400).json({
           error: 'Registro anterior inválido'
@@ -691,6 +923,7 @@ app.patch(
       }
 
       client = await pool.connect();
+
       await client.query('BEGIN');
 
       const result = await client.query(
@@ -710,22 +943,27 @@ app.patch(
       }
 
       const previous = result.rows[0].data;
-      const records = { ...(previous.dayRecords || {}) };
 
-      const oldMark = records[input.date] || null;
-      const newMark = input.mark || null;
+      const records = {
+        ...(previous.dayRecords || {})
+      };
+
+      const oldMark =
+        records[input.date] || null;
+
+      const newMark =
+        input.mark || null;
 
       if (
-        Object.prototype.hasOwnProperty.call(
-          input,
-          'expectedMark'
-        ) &&
+        hasOwn(input, 'expectedMark') &&
         oldMark !== input.expectedMark
       ) {
         await client.query('ROLLBACK');
 
         return res.status(409).json({
-          error: 'O registro foi alterado. Atualize a tela antes de continuar.'
+          error:
+            'O registro foi alterado. ' +
+            'Atualize a tela antes de continuar.'
         });
       }
 
@@ -747,7 +985,9 @@ app.patch(
         await client.query('ROLLBACK');
 
         return res.status(400).json({
-          error: 'Informe a justificativa para alterar ou remover um registro.'
+          error:
+            'Informe a justificativa para ' +
+            'alterar ou remover um registro.'
         });
       }
 
@@ -757,11 +997,14 @@ app.patch(
         records[input.date] = newMark;
       }
 
-      if (Object.keys(records).length > 5000) {
+      if (
+        Object.keys(records).length > 5000
+      ) {
         await client.query('ROLLBACK');
 
         return res.status(400).json({
-          error: 'Calendário excede o limite permitido'
+          error:
+            'Calendário excede o limite permitido'
         });
       }
 
@@ -831,12 +1074,14 @@ app.patch(
 
       next(error);
     } finally {
-      if (client) client.release();
+      if (client) {
+        client.release();
+      }
     }
   }
 );
 
-/* CONSULTA AO HISTÓRICO TDO */
+/* HISTÓRICO AUDITADO DO TDO */
 
 app.get(
   '/api/patients/:id/tdo/history',
@@ -844,7 +1089,9 @@ app.get(
   async (req, res, next) => {
     try {
       const patientResult = await pool.query(
-        'SELECT id FROM patients WHERE id = $1',
+        `SELECT id
+         FROM patients
+         WHERE id = $1`,
         [req.params.id]
       );
 
@@ -877,7 +1124,7 @@ app.get(
   }
 );
 
-/* ATUALIZAÇÃO GERAL DO PACIENTE */
+/* ATUALIZAR PACIENTE */
 
 app.put(
   '/api/patients/:id',
@@ -900,37 +1147,35 @@ app.put(
 
       if (unknown.length) {
         return res.status(400).json({
-          error: 'Campos não permitidos: ' + unknown.join(', ')
+          error:
+            'Campos não permitidos: ' +
+            unknown.join(', ')
         });
       }
 
       const patch = {};
 
       for (const key of FIELDS) {
-        if (
-          Object.prototype.hasOwnProperty.call(input, key)
-        ) {
+        if (hasOwn(input, key)) {
           patch[key] = input[key];
         }
       }
 
       /*
-        A rota geral não pode alterar dayRecords.
-        O calendário deve usar a rota auditada.
+       O calendário TDO só pode ser alterado
+       pela rota específica com auditoria.
       */
 
-      if (
-        Object.prototype.hasOwnProperty.call(
-          patch,
-          'dayRecords'
-        )
-      ) {
+      if (hasOwn(patch, 'dayRecords')) {
         return res.status(400).json({
-          error: 'Use a rota específica do calendário TDO.'
+          error:
+            'Use a rota específica ' +
+            'do calendário TDO.'
         });
       }
 
-      const validationError = validatePatch(patch);
+      const validationError =
+        validatePatch(patch);
 
       if (validationError) {
         return res.status(400).json({
@@ -938,13 +1183,17 @@ app.put(
         });
       }
 
-      if (JSON.stringify(patch).length > 120000) {
+      if (
+        JSON.stringify(patch).length > 120000
+      ) {
         return res.status(413).json({
-          error: 'Registro excede o limite permitido'
+          error:
+            'Registro excede o limite permitido'
         });
       }
 
       client = await pool.connect();
+
       await client.query('BEGIN');
 
       const result = await client.query(
@@ -977,7 +1226,8 @@ app.put(
         await client.query('ROLLBACK');
 
         return res.status(400).json({
-          error: 'Encerramento incompatível com a fase'
+          error:
+            'Encerramento incompatível com a fase'
         });
       }
 
@@ -991,7 +1241,8 @@ app.put(
         await client.query('ROLLBACK');
 
         return res.status(400).json({
-          error: 'Informe a data de encerramento'
+          error:
+            'Informe a data de encerramento'
         });
       }
 
@@ -1034,10 +1285,14 @@ app.put(
 
       next(error);
     } finally {
-      if (client) client.release();
+      if (client) {
+        client.release();
+      }
     }
   }
 );
+
+/* AUDITORIA GERAL */
 
 app.get(
   '/api/audit',
@@ -1058,39 +1313,61 @@ app.get(
   }
 );
 
+/* ARQUIVOS DO APLICATIVO */
+
 app.use(
   express.static(
     path.join(__dirname, 'public'),
     {
       index: 'index.html',
+
       setHeaders(res) {
-        res.set('Cache-Control', 'no-store');
+        res.set(
+          'Cache-Control',
+          'no-store'
+        );
       }
     }
   )
 );
 
-app.use((error, req, res, next) => {
-  console.error('Erro interno:', error.message);
+/* TRATAMENTO DE ERROS */
 
-  if (res.headersSent) return next(error);
+app.use((error, req, res, next) => {
+  console.error(
+    'Erro interno:',
+    error.message
+  );
+
+  if (res.headersSent) {
+    return next(error);
+  }
 
   res.status(500).json({
     error: 'Erro interno do servidor'
   });
 });
 
+/* INICIAR SERVIDOR */
+
 async function main() {
   try {
     await initializeDatabase();
 
     app.listen(PORT, () => {
-      console.log(`TB em Dia iniciado na porta ${PORT}`);
+      console.log(
+        `TB em Dia iniciado na porta ${PORT}`
+      );
     });
   } catch (error) {
-    console.error('Falha ao iniciar:', error.message);
+    console.error(
+      'Falha ao iniciar:',
+      error.message
+    );
+
     process.exit(1);
   }
 }
 
 main();
+
