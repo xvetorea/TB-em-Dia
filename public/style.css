@@ -1,8 +1,13 @@
 
 /*
  TB EM DIA
- Identidade visual do painel
+ Identidade visual verde e terracota
  UBS Costa Melo
+
+ Versão aprimorada para iPhone, tablet
+ e computador.
+
+ Mantém as classes utilizadas pelo app.js.
 */
 
 :root {
@@ -23,7 +28,9 @@
   --radius: 18px;
 }
 
-* {
+*,
+*::before,
+*::after {
   box-sizing: border-box;
 }
 
@@ -37,8 +44,12 @@ body {
   min-height: 100vh;
   background: var(--background);
   color: var(--text);
-  font-family: -apple-system, BlinkMacSystemFont,
-    "Segoe UI", Arial, sans-serif;
+  font-family:
+    -apple-system,
+    BlinkMacSystemFont,
+    "Segoe UI",
+    Arial,
+    sans-serif;
   line-height: 1.45;
 }
 
@@ -56,6 +67,7 @@ textarea {
 button {
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
 }
 
 button:focus-visible,
@@ -70,15 +82,22 @@ svg {
   flex-shrink: 0;
 }
 
+button:disabled {
+  cursor: not-allowed;
+  opacity: .6;
+}
+
 /* CABEÇALHO */
 
 .site-header {
-  background: #fff;
-  padding: 12px 16px;
+  position: relative;
+  z-index: 2;
   display: flex;
   justify-content: space-between;
   align-items: center;
   gap: 10px;
+  padding: 12px 16px;
+  background: #fff;
   border-bottom: 1px solid var(--border);
 }
 
@@ -128,14 +147,18 @@ svg {
 }
 
 #logout {
+  flex-shrink: 0;
   border: 0;
-  background: #f7e8e5;
-  color: #984b40;
   border-radius: 10px;
   padding: 9px 12px;
+  background: #f7e8e5;
+  color: #984b40;
   font-size: 12px;
   font-weight: 700;
-  flex-shrink: 0;
+}
+
+#logout:active {
+  background: #f0d8d2;
 }
 
 main {
@@ -208,13 +231,17 @@ main {
   font-weight: 700;
 }
 
+#login form button:active {
+  background: var(--primary-dark);
+}
+
 /* SELETORES */
 
 .toolbar {
   display: flex;
+  align-items: flex-end;
   gap: 10px;
   margin: 10px 0 16px;
-  align-items: flex-end;
 }
 
 .toolbar-label {
@@ -223,28 +250,28 @@ main {
   min-width: 0;
   flex-direction: column;
   gap: 5px;
-  font-size: 12px;
   color: var(--muted);
+  font-size: 12px;
   font-weight: 600;
 }
 
 .toolbar select {
   width: 100%;
   min-width: 0;
-  background: white;
-  color: var(--text);
   padding: 11px 10px;
   border: 1px solid var(--border);
   border-radius: 12px;
+  background: white;
+  color: var(--text);
   font-size: 14px;
 }
 
 #new {
   border: 0;
   border-radius: 12px;
+  padding: 12px;
   background: var(--primary);
   color: white;
-  padding: 12px;
   font-size: 13px;
   font-weight: 700;
   white-space: nowrap;
@@ -254,21 +281,21 @@ main {
   max-width: 420px;
 }
 
-/* PAINEL */
+/* ÁREA PRINCIPAL */
 
 #content {
   width: 100%;
   min-width: 0;
   max-width: 1000px;
   margin: 0 auto;
-  padding-bottom: 30px;
+  padding-bottom: 35px;
 }
 
 #content * {
   box-sizing: border-box;
 }
 
-/* BANNER COM FOTO ORIGINAL */
+/* BANNER COM FOTO */
 
 #content .tb-home-hero {
   position: relative;
@@ -278,6 +305,7 @@ main {
   margin: 5px 0 18px;
   padding: 20px 15px;
   overflow: hidden;
+  isolation: isolate;
   border-radius: 18px;
   background: linear-gradient(
     105deg,
@@ -326,7 +354,7 @@ main {
   margin-top: 12px;
   padding: 5px 9px;
   border-radius: 20px;
-  background: rgba(255,255,255,.13);
+  background: rgba(255, 255, 255, .13);
   color: white;
   font-size: 9px;
 }
@@ -336,11 +364,11 @@ main {
   z-index: 1;
   right: 0;
   bottom: 0;
-  width: 42%;
-  height: 100%;
   display: flex;
   justify-content: flex-end;
   align-items: flex-end;
+  width: 42%;
+  height: 100%;
   overflow: hidden;
 }
 
@@ -357,7 +385,7 @@ main {
   height: 85px;
 }
 
-/* PESQUISA */
+/* BUSCA */
 
 #content .tb-searchbar {
   display: flex;
@@ -370,6 +398,7 @@ main {
   flex: 1;
   width: 100%;
   min-width: 0;
+  min-height: 44px;
   padding: 13px;
   border: 1px solid var(--border);
   border-radius: 12px;
@@ -378,10 +407,17 @@ main {
   font-size: 12px;
 }
 
+#content .tb-searchbar input::placeholder {
+  color: #9ca8a5;
+}
+
 #content .tb-search-filter {
-  width: 43px;
-  height: 43px;
-  flex: 0 0 43px;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  width: 44px;
+  height: 44px;
+  flex: 0 0 44px;
   border: 1px solid var(--border);
   border-radius: 12px;
   background: white;
@@ -429,7 +465,7 @@ main {
   height: 25px;
   margin-bottom: 7px;
   border-radius: 8px;
-  background: rgba(255,255,255,.6);
+  background: rgba(255, 255, 255, .65);
   color: var(--primary);
 }
 
@@ -450,7 +486,8 @@ main {
   color: #53635e;
   font-size: 9px;
   line-height: 1.25;
-  overflow-wrap: anywhere;
+  overflow-wrap: normal;
+  word-break: normal;
 }
 
 /* TÍTULOS */
@@ -477,6 +514,7 @@ main {
   color: var(--primary-dark);
   font-size: 17px;
   font-weight: 800;
+  line-height: 1.25;
 }
 
 #content .tb-intro p {
@@ -485,7 +523,7 @@ main {
   font-size: 12px;
 }
 
-/* OITO ATALHOS */
+/* OITO FUNCIONALIDADES */
 
 #content .tb-menu {
   display: grid;
@@ -504,20 +542,28 @@ main {
   width: 100%;
   min-width: 0;
   min-height: 111px;
-  padding: 11px 4px 9px;
+  padding: 11px 3px 9px;
   border: 1px solid #edf0eb;
   border-radius: 13px;
   background: white;
   text-align: center;
   color: var(--text);
   box-shadow: var(--shadow);
-  overflow-wrap: anywhere;
+  overflow-wrap: normal;
+  word-break: normal;
+  hyphens: none;
+}
+
+#content .tb-menu-btn:active {
+  background: #f4f8f4;
+  transform: scale(.985);
 }
 
 #content .tb-menu-icon {
   display: flex;
   align-items: center;
   justify-content: center;
+  flex-shrink: 0;
   width: 35px;
   height: 35px;
   margin-bottom: 3px;
@@ -533,17 +579,27 @@ main {
 
 #content .tb-menu-title {
   display: block;
+  width: 100%;
+  min-width: 0;
   color: var(--primary-dark);
   font-size: 10px;
   font-weight: 800;
-  line-height: 1.2;
+  line-height: 1.25;
+  overflow-wrap: normal;
+  word-break: normal;
+  hyphens: none;
 }
 
 #content .tb-menu-btn small {
   display: block;
+  width: 100%;
+  min-width: 0;
   color: var(--muted);
   font-size: 8px;
-  line-height: 1.25;
+  line-height: 1.3;
+  overflow-wrap: normal;
+  word-break: normal;
+  hyphens: none;
 }
 
 #content .tb-menu-arrow {
@@ -575,6 +631,7 @@ main {
 #content .tb-back {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 7px;
   border: 0;
   border-radius: 11px;
@@ -590,7 +647,11 @@ main {
   padding: 21px 18px;
   margin-bottom: 16px;
   border-radius: 18px;
-  background: linear-gradient(115deg, #234b3c, #68866d);
+  background: linear-gradient(
+    115deg,
+    #234b3c,
+    #68866d
+  );
   color: white;
 }
 
@@ -610,13 +671,14 @@ main {
 /* CARTÕES */
 
 #content .tb-card {
+  min-width: 0;
   padding: 16px;
   margin: 13px 0;
   border: 1px solid #edf0eb;
   border-radius: var(--radius);
   background: white;
   box-shadow: var(--shadow);
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 
 #content .tb-card h2 {
@@ -624,11 +686,30 @@ main {
   color: var(--primary-dark);
   font-size: 17px;
   font-weight: 750;
+  line-height: 1.3;
 }
+
+#content .tb-card > .tb-section-heading {
+  margin: 0 0 12px;
+}
+
+#content .tb-card > .tb-section-heading h2 {
+  margin: 0;
+}
+
+#content .tb-card > .tb-section-heading .tb-back {
+  flex-shrink: 0;
+  margin: 0;
+  padding: 9px 11px;
+  font-size: 11px;
+}
+
+/* LINHAS DE INFORMAÇÕES */
 
 #content .tb-line {
   display: flex;
   justify-content: space-between;
+  align-items: flex-start;
   gap: 12px;
   padding: 12px 0;
   border-bottom: 1px solid #edf0ed;
@@ -643,7 +724,7 @@ main {
 #content .tb-line strong {
   flex: 1;
   min-width: 0;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 
 #content .tb-line span {
@@ -672,6 +753,11 @@ main {
   white-space: normal;
 }
 
+#content .tb-action:active,
+#content .tb-save:active {
+  background: var(--primary-dark);
+}
+
 #content .tb-save {
   display: block;
   width: 100%;
@@ -687,14 +773,15 @@ main {
   margin-top: 15px;
 }
 
-/* PACIENTES */
+/* LISTA DE PACIENTES */
 
 #content .tb-person {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 9px;
   width: 100%;
-  padding: 13px 3px;
+  min-width: 0;
+  padding: 13px 2px;
   background: white;
   border: 0;
   border-bottom: 1px solid #edf0ed;
@@ -702,8 +789,16 @@ main {
   color: var(--text);
 }
 
+#content .tb-person:last-child {
+  border-bottom: 0;
+}
+
 #content .tb-person[hidden] {
   display: none !important;
+}
+
+#content .tb-person:active {
+  background: #f7faf7;
 }
 
 #content .tb-person-avatar {
@@ -720,7 +815,7 @@ main {
 
 #content .tb-person-text {
   display: flex;
-  flex: 1;
+  flex: 1 1 auto;
   flex-direction: column;
   min-width: 0;
   gap: 3px;
@@ -729,12 +824,61 @@ main {
 #content .tb-person-text strong {
   color: #20383d;
   font-size: 12px;
+  font-weight: 750;
+  line-height: 1.3;
+  overflow-wrap: break-word;
 }
 
 #content .tb-person-text small {
   color: var(--muted);
   font-size: 10px;
-  line-height: 1.4;
+  line-height: 1.35;
+  overflow-wrap: break-word;
+}
+
+/* SITUAÇÃO DOS PACIENTES */
+
+#content .tb-status-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 1 auto;
+  max-width: 100px;
+  min-width: 0;
+  padding: 5px 7px;
+  border: 1px solid #dce9df;
+  border-radius: 999px;
+  background: #eaf3ec;
+  color: #2c684c;
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 1.25;
+  text-align: center;
+  overflow-wrap: break-word;
+}
+
+#content .tb-status-active {
+  background: #eaf3ec;
+  border-color: #dce9df;
+  color: #2c684c;
+}
+
+#content .tb-status-closed {
+  background: #f3ece5;
+  border-color: #eaded2;
+  color: #8b6040;
+}
+
+#content .tb-status-alert {
+  background: #fae9e5;
+  border-color: #f0d5ce;
+  color: #a34338;
+}
+
+#content .tb-person > svg:last-child {
+  width: 14px;
+  height: 14px;
+  color: #6f817c;
 }
 
 /* FORMULÁRIOS */
@@ -767,7 +911,14 @@ main {
   resize: vertical;
 }
 
-/* REGISTROS E ALERTAS */
+#content .tb-field input:disabled,
+#content .tb-field select:disabled,
+#content .tb-field textarea:disabled {
+  background: #f0f2ef;
+  color: #7d8984;
+}
+
+/* REGISTROS */
 
 #content .tb-record {
   padding: 13px;
@@ -775,11 +926,12 @@ main {
   border-left: 4px solid #4b957b;
   border-radius: 10px;
   background: #f4f8f5;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 
 #content .tb-record strong {
   color: var(--primary-dark);
+  font-size: 12px;
 }
 
 #content .tb-record p {
@@ -788,21 +940,35 @@ main {
   font-size: 12px;
 }
 
+/* TEXTOS AUXILIARES */
+
 #content .tb-muted {
   color: var(--muted);
   font-size: 12px;
+  line-height: 1.5;
 }
+
+/* PENDÊNCIAS E ALERTAS */
 
 #content .tb-alert {
   display: flex;
   align-items: flex-start;
   gap: 8px;
-  padding: 12px;
-  margin: 8px 0;
-  border-radius: 11px;
+  padding: 10px 11px;
+  margin: 7px 0 10px;
+  border: 1px solid #f5dcd5;
+  border-radius: 10px;
   background: #fceae6;
   color: #9a4138;
-  font-size: 12px;
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+#content .tb-alert svg {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  margin-top: 1px;
 }
 
 /* CALENDÁRIO TDO */
@@ -816,17 +982,17 @@ main {
 
 #content .tb-head {
   text-align: center;
+  color: var(--muted);
   font-size: 10px;
   font-weight: 700;
-  color: var(--muted);
 }
 
 #content .tb-day {
   min-width: 0;
   min-height: 48px;
+  padding: 7px 2px;
   border: 1px solid transparent;
   border-radius: 9px;
-  padding: 7px 2px;
   background: #edf1ed;
   color: var(--text);
   font-size: 12px;
@@ -890,10 +1056,12 @@ main {
   justify-content: space-around;
   align-items: center;
   min-height: 67px;
-  padding: 7px 8px calc(7px + env(safe-area-inset-bottom));
+  padding:
+    7px 8px
+    calc(7px + env(safe-area-inset-bottom));
   background: #fff;
   border-top: 1px solid var(--border);
-  box-shadow: 0 -4px 18px rgba(0,0,0,.04);
+  box-shadow: 0 -4px 18px rgba(0, 0, 0, .04);
 }
 
 .bottom-navigation button {
@@ -904,26 +1072,72 @@ main {
   justify-content: center;
   gap: 3px;
   min-width: 0;
+  min-height: 48px;
+  padding: 2px;
   border: 0;
   background: transparent;
   color: #7b8c85;
   font-size: 9px;
   font-weight: 600;
+  line-height: 1.2;
+  text-align: center;
 }
 
 .bottom-navigation button span {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
   font-size: 23px;
   line-height: 1;
+}
+
+.bottom-navigation button svg {
+  width: 21px;
+  height: 21px;
 }
 
 .bottom-navigation button.active {
   color: var(--primary);
 }
 
+/* BOTÃO CENTRAL NOVO PACIENTE */
+
+.bottom-navigation .tb-nav-new {
+  color: var(--primary);
+  font-weight: 700;
+}
+
+.bottom-navigation .tb-nav-new span {
+  width: 39px;
+  height: 39px;
+  margin-top: -8px;
+  border-radius: 50%;
+  background: var(--primary);
+  color: white;
+  box-shadow: 0 3px 9px rgba(40, 92, 73, .18);
+}
+
+.bottom-navigation .tb-nav-new svg {
+  width: 24px;
+  height: 24px;
+  stroke-width: 2.2;
+}
+
+.bottom-navigation .tb-nav-new.active span {
+  background: var(--primary-dark);
+}
+
+.bottom-navigation .tb-nav-new:active span {
+  transform: scale(.94);
+}
+
 /* RODAPÉ */
 
 .foot {
-  padding: 15px 8px 100px;
+  padding: 15px 8px 110px;
   color: var(--muted);
   font-size: 10px;
   text-align: center;
@@ -950,7 +1164,7 @@ main {
 
   #content .tb-menu-btn {
     min-height: 108px;
-    padding: 10px 3px;
+    padding: 10px 2px;
   }
 
   #content .tb-menu-title {
@@ -967,6 +1181,55 @@ main {
 
   #content .tb-stat strong {
     font-size: 22px;
+  }
+
+  #content .tb-status-pill {
+    max-width: 82px;
+    padding: 5px;
+    font-size: 8px;
+  }
+
+  #content .tb-person {
+    gap: 7px;
+  }
+
+  #content .tb-person-avatar {
+    width: 33px;
+    height: 33px;
+    flex-basis: 33px;
+  }
+
+  #content .tb-person-text strong {
+    font-size: 11px;
+  }
+
+  #content .tb-person-text small {
+    font-size: 9px;
+  }
+}
+
+/* TELAS MUITO ESTREITAS */
+
+@media (max-width: 340px) {
+  #content .tb-menu {
+    gap: 4px;
+  }
+
+  #content .tb-menu-btn {
+    padding: 9px 1px;
+  }
+
+  #content .tb-menu-title {
+    font-size: 8px;
+  }
+
+  #content .tb-menu-btn small {
+    font-size: 7px;
+  }
+
+  #content .tb-status-pill {
+    max-width: 70px;
+    font-size: 7px;
   }
 }
 
@@ -1019,15 +1282,31 @@ main {
     font-size: 11px;
   }
 
+  #content .tb-status-pill {
+    max-width: 150px;
+    padding: 6px 11px;
+    font-size: 11px;
+  }
+
+  #content .tb-person-text strong {
+    font-size: 14px;
+  }
+
+  #content .tb-person-text small {
+    font-size: 12px;
+  }
+
   .bottom-navigation {
-    max-width: 600px;
     left: 50%;
     right: auto;
     width: 100%;
+    max-width: 600px;
     transform: translateX(-50%);
     border-radius: 18px 18px 0 0;
   }
 }
+
+/* ACESSIBILIDADE */
 
 @media (prefers-reduced-motion: reduce) {
   *,
