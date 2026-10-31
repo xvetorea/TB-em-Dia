@@ -3,14 +3,23 @@
 
 /*
  TB EM DIA
- Interface verde responsiva
- Login, pacientes, tratamento, exames,
- consultas, TDO auditado e histórico.
+ Painel verde e terracota
+ UBS Costa Melo
+
+ Login, cadastro, tratamento, exames,
+ consultas, TDO auditado, busca ativa
+ e histórico.
 
  Protótipo para dados fictícios.
 */
 
 const $ = selector => document.querySelector(selector);
+
+const $$ = selector =>
+  Array.from(document.querySelectorAll(selector));
+
+const PHOTO =
+  '/0A97FEAF-FDDF-4FE2-8D96-9DA84D6D71BA.jpeg';
 
 const MONTHS = [
   'Janeiro', 'Fevereiro', 'Março', 'Abril',
@@ -28,23 +37,26 @@ const TDO_LABELS = {
 
 function nowDate() {
   const d = new Date();
+
   return new Date(
     d.getTime() - d.getTimezoneOffset() * 60000
   ).toISOString().slice(0, 10);
 }
 
-const esc = value => String(value ?? '').replace(
-  /[&<>"']/g,
-  character => ({
-    '&': '&amp;',
-    '<': '&lt;',
-    '>': '&gt;',
-    '"': '&quot;',
-    "'": '&#39;'
-  })[character]
-);
+const esc = value =>
+  String(value ?? '').replace(
+    /[&<>"']/g,
+    character => ({
+      '&': '&amp;',
+      '<': '&lt;',
+      '>': '&gt;',
+      '"': '&quot;',
+      "'": '&#39;'
+    })[character]
+  );
 
-const arr = value => Array.isArray(value) ? value : [];
+const arr = value =>
+  Array.isArray(value) ? value : [];
 
 const obj = value =>
   value &&
@@ -58,12 +70,13 @@ const fmt = value =>
     ? String(value).split('-').reverse().join('/')
     : 'Não informado';
 
-const order = values => arr(values).slice().sort(
-  (a, b) =>
-    String(b.date || '').localeCompare(
-      String(a.date || '')
-    )
-);
+const order = values =>
+  arr(values).slice().sort(
+    (a, b) =>
+      String(b.date || '').localeCompare(
+        String(a.date || '')
+      )
+  );
 
 const last = values => order(values)[0];
 
@@ -75,9 +88,9 @@ let month = String(Number(nowDate().slice(5, 7)) - 1);
 let mark = 'tdo';
 let filter = '';
 let busy = false;
-let editVisitIndex = -1;
-let authAttempt = 0;
 let loggedIn = false;
+let authAttempt = 0;
+let editVisitIndex = -1;
 
 const ym = () =>
   `${year}-${String(Number(month) + 1).padStart(2, '0')}`;
@@ -87,12 +100,6 @@ const current = () =>
     x => String(x.id) === String(selected)
   );
 
-const patient = current;
-
-function tdoLabel(value) {
-  return TDO_LABELS[value] || 'Sem registro';
-}
-
 function state(x) {
   if (
     x.status === 'Encerrado' ||
@@ -101,6 +108,7 @@ function state(x) {
 
   if (x.status === 'Abandono') return 'Abandono';
   if (x.status === 'Pausado') return 'Pausado';
+
   if (x.phase === 'Manutenção') return 'Manutenção';
 
   if (
@@ -111,18 +119,100 @@ function state(x) {
   return 'Não informada';
 }
 
+function active(x) {
+  return !['Encerrado', 'Abandono'].includes(state(x));
+}
+
 function upcoming(x) {
   return arr(x.visits)
     .filter(v =>
       v.status === 'Agendada' &&
       v.date >= nowDate()
     )
-    .sort(
-      (a, b) => a.date.localeCompare(b.date)
+    .sort((a, b) =>
+      String(a.date).localeCompare(String(b.date))
     )[0];
 }
 
-/* COMPONENTES DA INTERFACE */
+function icon(name, size = 22) {
+  const paths = {
+    home:
+      '<path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/>',
+
+    users:
+      '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>',
+
+    user:
+      '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
+
+    plus:
+      '<path d="M12 5v14M5 12h14"/>',
+
+    calendar:
+      '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/>',
+
+    pill:
+      '<path d="m10.5 20.5 10-10a6.36 6.36 0 0 0-9-9l-10 10a6.36 6.36 0 0 0 9 9zM8.5 8.5l7 7"/>',
+
+    flask:
+      '<path d="M9 3h6M10 3v7L4 20a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1l-6-10V3M8 15h8"/>',
+
+    chart:
+      '<path d="M3 3v18h18M7 16v-4M12 16V8M17 16V5"/>',
+
+    book:
+      '<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5zM4 19.5A2.5 2.5 0 0 0 6.5 22H20"/>',
+
+    settings:
+      '<circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 0 0-.1-1l2-1.5-2-3.5-2.3 1a7 7 0 0 0-1.7-1L14.5 3h-4l-.4 3a7 7 0 0 0-1.7 1l-2.3-1-2 3.5 2 1.5a7 7 0 0 0 0 2l-2 1.5 2 3.5 2.3-1a7 7 0 0 0 1.7 1l.4 3h4l.4-3a7 7 0 0 0 1.7-1l2.3 1 2-3.5-2-1.5a7 7 0 0 0 .1-1z"/>',
+
+    search:
+      '<circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/>',
+
+    filter:
+      '<path d="M4 7h16M7 12h10M10 17h4"/>',
+
+    chevron:
+      '<path d="m9 18 6-6-6-6"/>',
+
+    alert:
+      '<path d="M12 3 2 21h20zM12 9v5M12 18h.01"/>',
+
+    check:
+      '<path d="m4 12 5 5L20 6"/>',
+
+    more:
+      '<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>',
+
+    building:
+      '<rect x="4" y="3" width="16" height="18" rx="1"/><path d="M9 21v-5h6v5M8 7h2M14 7h2M8 11h2M14 11h2"/>',
+
+    clipboard:
+      '<rect x="5" y="5" width="14" height="17" rx="2"/><rect x="9" y="2" width="6" height="5" rx="1"/><path d="M9 12h6M9 16h6"/>',
+
+    clock:
+      '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l4 2"/>',
+
+    box:
+      '<path d="m3 7 9-4 9 4v10l-9 4-9-4zM3 7l9 5 9-5M12 12v9"/>'
+  };
+
+  return `
+    <svg
+      width="${size}"
+      height="${size}"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="1.8"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+      aria-hidden="true"
+    >${paths[name] || paths.clipboard}</svg>
+  `;
+}
+
+/* COMPONENTES */
 
 function field(
   name,
@@ -164,10 +254,7 @@ function area(name, label, value = '') {
   return `
     <label class="tb-field">
       ${esc(label)}
-      <textarea
-        name="${esc(name)}"
-        rows="3"
-      >${esc(value)}</textarea>
+      <textarea name="${esc(name)}" rows="3">${esc(value)}</textarea>
     </label>
   `;
 }
@@ -218,38 +305,58 @@ function hero(title) {
       type="button"
       class="tb-back"
       data-view="painel"
-    >← Voltar ao painel</button>
+    >← Voltar ao início</button>
 
     <section class="tb-section-hero">
-      <h1>${title}</h1>
+      <h1>${esc(title)}</h1>
       <p>${esc(current()?.name || 'TB em Dia')}</p>
     </section>
   `;
 }
 
 function person(x) {
+  const status = state(x);
+
+  const statusClass =
+    status === 'Encerrado'
+      ? 'tb-status-closed'
+      : ['Abandono', 'Pausado'].includes(status)
+        ? 'tb-status-alert'
+        : 'tb-status-active';
+
   return `
     <button
       type="button"
       class="tb-person"
       data-patient="${esc(x.id)}"
     >
-      <span class="tb-person-avatar">👤</span>
+      <span class="tb-person-avatar">
+        ${icon('user', 20)}
+      </span>
 
       <span class="tb-person-text">
-        <strong>${esc(x.name)}</strong>
+        <strong>${esc(x.name || 'Sem nome')}</strong>
+
         <small>
-          ${esc(state(x))}
-          • Início: ${fmt(x.start)}
+          SINAN: ${esc(x.sinan || 'Não informado')}
+        </small>
+
+        <small>
+          ${esc(x.scheme || 'Esquema não informado')}
+          · ${esc(x.mode || 'Modalidade não informada')}
         </small>
       </span>
 
-      <span aria-hidden="true">›</span>
+      <span class="tb-status-pill ${statusClass}">
+        ${esc(status)}
+      </span>
+
+      ${icon('chevron', 15)}
     </button>
   `;
 }
 
-function menu(icon, title, target, color, description) {
+function menu(name, title, target, color, description) {
   return `
     <button
       type="button"
@@ -257,7 +364,7 @@ function menu(icon, title, target, color, description) {
       data-view="${esc(target)}"
     >
       <span class="tb-menu-icon">
-        <span class="tb-emoji">${icon}</span>
+        ${icon(name)}
       </span>
 
       <span class="tb-menu-title">
@@ -265,13 +372,11 @@ function menu(icon, title, target, color, description) {
       </span>
 
       <small>${esc(description)}</small>
-
-      <span class="tb-menu-arrow">›</span>
     </button>
   `;
 }
 
-/* COMUNICAÇÃO COM O SERVIDOR */
+/* SERVIDOR */
 
 async function api(url, options = {}) {
   let response;
@@ -286,10 +391,10 @@ async function api(url, options = {}) {
         ...(options.headers || {})
       }
     });
-  } catch (error) {
+  } catch {
     throw Error(
       'Não foi possível conectar ao servidor. ' +
-      'Verifique sua internet e tente novamente.'
+      'Verifique sua internet.'
     );
   }
 
@@ -306,6 +411,35 @@ async function api(url, options = {}) {
   }
 
   return data;
+}
+
+function showLoginError(message) {
+  const loginElement = $('#login');
+
+  if (!loginElement) return;
+
+  let element = $('#tbLoginError');
+
+  if (!element) {
+    element = document.createElement('p');
+    element.id = 'tbLoginError';
+    element.setAttribute('role', 'alert');
+
+    element.style.cssText = [
+      'color:#a52a2a',
+      'background:#fff0ed',
+      'padding:12px',
+      'border-radius:12px',
+      'font-size:14px',
+      'margin:12px 0'
+    ].join(';');
+
+    ($('#loginForm') || loginElement)
+      .appendChild(element);
+  }
+
+  element.textContent = message;
+  element.hidden = !message;
 }
 
 function showLogin(message = '') {
@@ -328,54 +462,18 @@ function showApp() {
   showLoginError('');
 }
 
-function showLoginError(message) {
-  const login = $('#login');
-  if (!login) return;
-
-  let element = $('#tbLoginError');
-
-  if (!element) {
-    element = document.createElement('p');
-    element.id = 'tbLoginError';
-    element.setAttribute('role', 'alert');
-    element.style.cssText = [
-      'color:#a52a2a',
-      'background:#fff0ed',
-      'padding:12px',
-      'border-radius:12px',
-      'font-size:14px',
-      'margin:12px 0'
-    ].join(';');
-
-    const form = $('#loginForm');
-
-    if (form) {
-      form.appendChild(element);
-    } else {
-      login.appendChild(element);
-    }
-  }
-
-  element.textContent = message;
-  element.hidden = !message;
-}
-
 async function refresh() {
   const data = await api('/api/patients');
 
   if (!Array.isArray(data)) {
-    throw Error(
-      'O servidor retornou uma lista inválida.'
-    );
+    throw Error('O servidor retornou uma lista inválida.');
   }
 
   patients = data;
 
-  if (
-    !patients.some(
-      x => String(x.id) === String(selected)
-    )
-  ) {
+  if (!patients.some(
+    x => String(x.id) === String(selected)
+  )) {
     selected = patients[0]?.id || '';
   }
 
@@ -385,9 +483,7 @@ async function refresh() {
 async function save(patch) {
   const x = current();
 
-  if (!x) {
-    throw Error('Selecione um paciente.');
-  }
+  if (!x) throw Error('Selecione um paciente.');
 
   await api(
     `/api/patients/${encodeURIComponent(x.id)}`,
@@ -411,9 +507,7 @@ async function safe(fn) {
     console.error('TB em Dia:', error);
 
     if (error.status === 401) {
-      showLogin(
-        'Sua sessão expirou. Entre novamente.'
-      );
+      showLogin('Sua sessão expirou. Entre novamente.');
     } else {
       alert(
         error.message ||
@@ -436,9 +530,7 @@ async function login(event) {
   const password = $('#password')?.value || '';
 
   if (!username || !password) {
-    showLoginError(
-      'Informe o usuário e a senha.'
-    );
+    showLoginError('Informe o usuário e a senha.');
     return;
   }
 
@@ -447,15 +539,12 @@ async function login(event) {
   busy = true;
   showLoginError('');
 
-  const form = $('#loginForm');
-  const submitButton = form?.querySelector(
-    'button[type="submit"]'
+  const submitButton = $(
+    '#loginForm button[type="submit"]'
   );
 
   if (submitButton) {
     submitButton.disabled = true;
-    submitButton.dataset.originalText =
-      submitButton.textContent;
     submitButton.textContent = 'Entrando...';
   }
 
@@ -480,44 +569,16 @@ async function login(event) {
         $('#password').value = '';
       }
     } catch (error) {
-      console.error(
-        'Erro após autenticação:',
-        error
-      );
-
       if (error.status === 401) {
         showLogin(
-          'O servidor aceitou o login, mas não ' +
-          'manteve a sessão. Verifique a ' +
-          'configuração de cookies no servidor.'
+          'O servidor aceitou o login, ' +
+          'mas não manteve a sessão.'
         );
       } else {
-        const content = $('#content');
-
-        if (content) {
-          content.innerHTML = card(
-            'Não foi possível carregar o painel',
-            `
-              <p>${esc(error.message)}</p>
-              <button
-                type="button"
-                class="tb-save"
-                id="tbRetry"
-              >Tentar carregar novamente</button>
-            `
-          );
-
-          const retry = $('#tbRetry');
-
-          if (retry) {
-            retry.onclick = () => safe(refresh);
-          }
-        }
+        showLoadError(error);
       }
     }
   } catch (error) {
-    console.error('Erro no login:', error);
-
     showLogin(
       error.status === 401
         ? 'Usuário ou senha não aceitos pelo servidor.'
@@ -528,11 +589,27 @@ async function login(event) {
 
     if (submitButton) {
       submitButton.disabled = false;
-      submitButton.textContent =
-        submitButton.dataset.originalText ||
-        'Entrar';
+      submitButton.textContent = 'Entrar';
     }
   }
+}
+
+function showLoadError(error) {
+  if (!$('#content')) return;
+
+  $('#content').innerHTML = card(
+    'Não foi possível carregar',
+    `
+      <p>${esc(error.message)}</p>
+      <button
+        type="button"
+        class="tb-save"
+        id="tbRetry"
+      >Tentar novamente</button>
+    `
+  );
+
+  $('#tbRetry').onclick = () => safe(refresh);
 }
 
 async function initializeApp() {
@@ -553,36 +630,11 @@ async function initializeApp() {
       if (error.status === 401) {
         showLogin();
       } else {
-        console.error(
-          'Falha na inicialização:',
-          error
-        );
-
-        if ($('#content')) {
-          $('#content').innerHTML = card(
-            'Erro ao carregar pacientes',
-            `
-              <p>${esc(error.message)}</p>
-              <button
-                type="button"
-                class="tb-save"
-                id="tbRetry"
-              >Tentar novamente</button>
-            `
-          );
-
-          const retry = $('#tbRetry');
-
-          if (retry) {
-            retry.onclick = () => safe(refresh);
-          }
-        }
+        showLoadError(error);
       }
     }
   } catch (error) {
     if (attempt !== authAttempt) return;
-
-    console.error('Sessão inicial:', error);
 
     showLogin(
       error.status === 401
@@ -595,23 +647,20 @@ async function initializeApp() {
 /* ALERTAS */
 
 function alertItems(x) {
-  if (
-    ['Encerrado', 'Abandono'].includes(state(x))
-  ) return [];
+  if (!active(x)) return [];
 
   const alerts = [];
 
   if (
     x.start &&
-    ym() >= x.start.slice(0, 7) &&
+    ym() >= String(x.start).slice(0, 7) &&
     ym() <= nowDate().slice(0, 7) &&
     !arr(x.bks).some(
       b => String(b.date || '').startsWith(ym())
     )
   ) {
     alerts.push(
-      'Verificar indicação e registro do BK ' +
-      'no mês selecionado.'
+      'Verificar indicação e registro do BK no mês.'
     );
   }
 
@@ -622,9 +671,7 @@ function alertItems(x) {
         value === 'falta'
     )
   ) {
-    alerts.push(
-      'Há falta registrada no calendário selecionado.'
-    );
+    alerts.push('Há falta registrada no calendário.');
   }
 
   if (
@@ -651,214 +698,233 @@ function alertItems(x) {
 /* PAINEL PRINCIPAL */
 
 function painel() {
-  const active = patients.filter(
-    x => !['Encerrado', 'Abandono'].includes(state(x))
-  ).length;
-
-  const flagged = patients.filter(
-    x => alertItems(x).length
-  ).length;
+  const activePatients = patients.filter(active);
 
   const closed = patients.filter(
     x => state(x) === 'Encerrado'
   ).length;
 
+  const flagged = activePatients.filter(
+    x => alertItems(x).length > 0
+  ).length;
+
+  const today = nowDate();
+
+  const day = new Date(
+    `${today}T12:00:00`
+  ).getDay();
+
+  const mondayOffset = (day + 6) % 7;
+
+  const mondayDate = new Date(
+    `${today}T12:00:00`
+  );
+
+  mondayDate.setDate(
+    mondayDate.getDate() - mondayOffset
+  );
+
+  const monday = [
+    mondayDate.getFullYear(),
+    String(mondayDate.getMonth() + 1).padStart(2, '0'),
+    String(mondayDate.getDate()).padStart(2, '0')
+  ].join('-');
+
+  const weeklyVisits = patients.reduce(
+    (total, x) =>
+      total + arr(x.visits).filter(
+        v =>
+          v.date >= monday &&
+          v.date <= today &&
+          ['Agendada', 'Compareceu'].includes(v.status)
+      ).length,
+    0
+  );
+
   const items = [
     [
-      '👥',
-      'Todos os pacientes',
-      'pacientes',
-      'tb-soft-sage',
-      'Consulte e selecione os cadastros'
-    ],
-    [
-      '💊',
-      'Primeira fase',
-      'primeira',
-      'tb-soft-cream',
-      'Tratamento na fase intensiva'
-    ],
-    [
-      '🌿',
-      'Segunda fase',
-      'segunda',
-      'tb-soft-sage',
-      'Acompanhamento da manutenção'
-    ],
-    [
-      '👤',
-      'Ficha individual',
-      'ficha',
-      'tb-soft-neutral',
-      'Dados completos do paciente'
-    ],
-    [
-      '📅',
-      'Calendário TDO',
-      'calendario',
-      'tb-soft-sage',
-      'Tomadas, faltas e histórico'
-    ],
-    [
-      '🔬',
-      'Exames e BK',
-      'exames',
-      'tb-soft-neutral',
-      'Baciloscopia e raio X'
-    ],
-    [
-      '👩‍⚕️',
-      'Consultas',
-      'consultas',
-      'tb-soft-cream',
-      'Agendamentos e comparecimento'
-    ],
-    [
-      '💉',
-      'Tratamento',
-      'tratamento',
-      'tb-soft-sage',
-      'Esquema, peso e modalidade'
-    ],
-    [
-      '📦',
-      'Retiradas',
-      'retiradas',
-      'tb-soft-cream',
-      'Entrega de medicamentos'
-    ],
-    [
-      '🚨',
-      'Faltas e busca ativa',
-      'faltas',
-      'tb-soft-terracotta',
-      'Acompanhamento das ausências'
-    ],
-    [
-      '⏸️',
-      'Interrompidos',
-      'pausados',
-      'tb-soft-cream',
-      'Tratamentos interrompidos'
-    ],
-    [
-      '⚠️',
-      'Abandono',
-      'abandonos',
-      'tb-soft-terracotta',
-      'Situações registradas'
-    ],
-    [
-      '📋',
-      'Histórico',
-      'historico',
-      'tb-soft-neutral',
-      'Linha do tempo do paciente'
-    ],
-    [
-      '🏁',
-      'Encerrados',
-      'encerrados',
-      'tb-soft-sage',
-      'Tratamentos finalizados'
-    ],
-    [
-      '➕',
+      'plus',
       'Novo paciente',
       'novo',
       'tb-soft-sage',
-      'Cadastrar paciente de teste'
+      'Cadastrar novo caso'
+    ],
+    [
+      'users',
+      'Pacientes',
+      'pacientes',
+      'tb-soft-cream',
+      'Cadastros e busca'
+    ],
+    [
+      'pill',
+      'TDO',
+      'calendario',
+      'tb-soft-sage',
+      'Acompanhar doses'
+    ],
+    [
+      'calendar',
+      'Consultas',
+      'consultas',
+      'tb-soft-neutral',
+      'Agendar e registrar'
+    ],
+    [
+      'flask',
+      'Exames',
+      'exames',
+      'tb-soft-terracotta',
+      'BK, raio X e outros'
+    ],
+    [
+      'chart',
+      'Relatórios',
+      'relatorios',
+      'tb-soft-cream',
+      'Indicadores'
+    ],
+    [
+      'book',
+      'Protocolos',
+      'protocolos',
+      'tb-soft-sage',
+      'Fluxos e orientações'
+    ],
+    [
+      'settings',
+      'Configurações',
+      'configuracoes',
+      'tb-soft-neutral',
+      'Unidade e preferências'
     ]
   ];
-
-  const priorityPatients = patients.filter(
-    x => alertItems(x).length
-  );
 
   return `
     <section class="tb-home-hero">
       <div class="tb-home-copy">
         <span class="tb-eyebrow">
-          VIGILÂNCIA EM SAÚDE
+          CUIDADO E ACOMPANHAMENTO
         </span>
 
-        <h1>TB em Dia</h1>
+        <h1>
+          Cuidar hoje para um amanhã
+          sem tuberculose.
+        </h1>
 
         <p>
-          Gestão e acompanhamento da
-          tuberculose na Atenção Primária.
+          Atenção, acompanhamento e adesão
+          em cada etapa.
         </p>
-
-        <span class="tb-home-tag">
-          Protótipo de monitoramento
-        </span>
       </div>
 
-      <div class="tb-home-art" aria-hidden="true">
-        <span style="font-size:76px;line-height:1">
-          🫁
-        </span>
+      <div class="tb-home-art">
+        <img
+          src="${PHOTO}"
+          alt="Profissional de enfermagem"
+          loading="eager"
+        >
       </div>
     </section>
 
-    <div class="tb-intro">
-      <span class="tb-eyebrow tb-dark-eyebrow">
-        VISÃO GERAL
-      </span>
+    <div class="tb-searchbar">
+      <input
+        id="tbHomeSearch"
+        type="search"
+        placeholder="Buscar nome, CPF, SINAN ou prontuário..."
+        aria-label="Buscar paciente"
+      >
 
-      <h2>Painel de acompanhamento</h2>
-
-      <p>
-        Informações e pendências dos pacientes
-        cadastrados.
-      </p>
+      <button
+        type="button"
+        class="tb-search-filter"
+        data-view="pacientes"
+        aria-label="Abrir lista de pacientes"
+      >
+        ${icon('filter', 20)}
+      </button>
     </div>
 
     <div class="tb-stats">
       <div class="tb-stat">
-        <span class="tb-stat-icon">👥</span>
-        <strong>${active}</strong>
-        <span>Em acompanhamento</span>
+        <span class="tb-stat-icon">
+          ${icon('users', 17)}
+        </span>
+        <strong>${activePatients.length}</strong>
+        <span>Em tratamento</span>
       </div>
 
       <div class="tb-stat">
-        <span class="tb-stat-icon">⚠️</span>
-        <strong>${flagged}</strong>
-        <span>Com alertas</span>
-      </div>
-
-      <div class="tb-stat">
-        <span class="tb-stat-icon">🏁</span>
+        <span class="tb-stat-icon">
+          ${icon('check', 17)}
+        </span>
         <strong>${closed}</strong>
         <span>Encerrados</span>
+      </div>
+
+      <div class="tb-stat">
+        <span class="tb-stat-icon">
+          ${icon('alert', 17)}
+        </span>
+        <strong>${flagged}</strong>
+        <span>Com pendências</span>
+      </div>
+
+      <div class="tb-stat">
+        <span class="tb-stat-icon">
+          ${icon('calendar', 17)}
+        </span>
+        <strong>${weeklyVisits}</strong>
+        <span>Consultas da semana</span>
       </div>
     </div>
 
     <div class="tb-section-heading">
-      <div>
-        <span class="tb-eyebrow tb-dark-eyebrow">
-          FUNCIONALIDADES
-        </span>
-        <h2>O que deseja fazer?</h2>
-      </div>
+      <h2>Funcionalidades</h2>
     </div>
 
     <div class="tb-menu">
       ${items.map(item => menu(...item)).join('')}
     </div>
 
-    ${card(
-      '🚨 Prioridades da equipe',
-      priorityPatients.map(x =>
-        person(x) +
-        alertItems(x).map(message => `
-          <div class="tb-alert">
-            ⚠️ ${esc(message)}
-          </div>
-        `).join('')
-      ).join('') ||
-      empty('Nenhum alerta identificado.')
-    )}
+    <section class="tb-card">
+      <div class="tb-section-heading">
+        <h2>Pacientes em tratamento</h2>
+
+        <button
+          type="button"
+          class="tb-back"
+          data-view="pacientes"
+        >Ver todos</button>
+      </div>
+
+      <div id="tbHomeResults">
+        ${
+          activePatients.slice(0, 6).map(person).join('') ||
+          empty('Nenhum paciente em tratamento cadastrado.')
+        }
+      </div>
+    </section>
+
+    ${
+      flagged
+        ? card(
+            'Pendências de acompanhamento',
+            activePatients
+              .filter(x => alertItems(x).length)
+              .slice(0, 5)
+              .map(x => `
+                ${person(x)}
+                ${alertItems(x).map(message => `
+                  <div class="tb-alert">
+                    ${icon('alert', 17)}
+                    ${esc(message)}
+                  </div>
+                `).join('')}
+              `).join('')
+          )
+        : ''
+    }
   `;
 }
 
@@ -872,7 +938,8 @@ function listing(title, predicate) {
         Buscar paciente
         <input
           id="tbSearch"
-          placeholder="Digite o nome"
+          type="search"
+          placeholder="Nome, SINAN ou prontuário"
           value="${esc(filter)}"
         >
       </label>
@@ -885,17 +952,17 @@ function listing(title, predicate) {
   );
 }
 
-/* FICHA INDIVIDUAL */
+/* FICHA */
 
 function ficha(x) {
   const bk = last(x.bks);
   const rx = last(x.rx);
   const visit = upcoming(x);
-  const recent = order(x.visits)[0];
+  const recent = last(x.visits);
 
-  return hero('👤 Ficha individual') +
+  return hero('Ficha individual') +
     card(
-      `👤 ${esc(x.name)}`,
+      esc(x.name),
       line('Situação', state(x)) +
       line('Fase', x.phase) +
       line('Início', fmt(x.start)) +
@@ -908,43 +975,46 @@ function ficha(x) {
       line(
         'Último BK',
         bk
-          ? `${fmt(bk.date)} • ${bk.result}`
+          ? `${fmt(bk.date)} · ${bk.result}`
           : 'Não registrado'
       ) +
       line(
         'Último raio X',
         rx
-          ? `${fmt(rx.date)} • ${rx.result}`
+          ? `${fmt(rx.date)} · ${rx.result}`
           : 'Não registrado'
       ) +
       line(
         'Última consulta',
         recent
-          ? `${fmt(recent.date)} • ${recent.status}`
+          ? `${fmt(recent.date)} · ${recent.status}`
           : 'Não registrada'
       ) +
       line(
         'Próxima consulta',
         visit
-          ? `${fmt(visit.date)} • ${visit.kind}`
+          ? `${fmt(visit.date)} · ${visit.kind}`
           : 'Não agendada'
       ) +
       line('SINAN', x.sinan) +
       line('Prontuário', x.pront) +
       alertItems(x).map(message => `
         <div class="tb-alert">
-          ⚠️ ${esc(message)}
+          ${icon('alert', 17)}
+          ${esc(message)}
         </div>
       `).join('') +
       `
         <div class="tb-actions">
-          ${button('✏️ Editar identificação', 'identificacao')}
-          ${button('🔄 Alterar fase / situação', 'situacao')}
-          ${button('💊 Tratamento', 'tratamento')}
-          ${button('🔬 Exames', 'exames')}
-          ${button('👩‍⚕️ Consultas', 'consultas')}
-          ${button('📅 TDO', 'calendario')}
-          ${button('📋 Histórico', 'historico')}
+          ${button('Editar identificação', 'identificacao')}
+          ${button('Fase e situação', 'situacao')}
+          ${button('Tratamento', 'tratamento')}
+          ${button('Exames', 'exames')}
+          ${button('Consultas', 'consultas')}
+          ${button('Calendário TDO', 'calendario')}
+          ${button('Retiradas', 'retiradas')}
+          ${button('Faltas e busca ativa', 'faltas')}
+          ${button('Histórico', 'historico')}
         </div>
       `
     ) +
@@ -955,7 +1025,7 @@ function ficha(x) {
 }
 
 function identificacao(x) {
-  return hero('✏️ Identificação') +
+  return hero('Identificação') +
     card(
       'Editar cadastro',
       `
@@ -977,13 +1047,13 @@ function identificacao(x) {
 /* FASE E SITUAÇÃO */
 
 function situacao(x) {
-  return hero('🔄 Fase e situação') +
+  return hero('Fase e situação') +
     card(
       'Registrar mudança',
       `
         <p class="tb-muted">
-          O desfecho e a fase devem corresponder
-          ao registro clínico documentado.
+          A mudança deve corresponder ao
+          registro clínico documentado.
         </p>
 
         <form id="statusForm">
@@ -1027,11 +1097,7 @@ function situacao(x) {
             x.outcome || 'Não informado'
           )}
 
-          ${area(
-            'reason',
-            'Justificativa obrigatória'
-          )}
-
+          ${area('reason', 'Justificativa obrigatória')}
           ${submit('Confirmar mudança')}
         </form>
       `
@@ -1041,7 +1107,7 @@ function situacao(x) {
 /* TRATAMENTO */
 
 function tratamento(x) {
-  return hero('💊 Tratamento') +
+  return hero('Tratamento') +
     card(
       'Dados do tratamento',
       `
@@ -1116,24 +1182,13 @@ function tratamento(x) {
             `required max="${nowDate()}"`
           )}
 
-          ${area(
-            'notes',
-            'Observações gerais',
-            x.notes
-          )}
-
-          ${area(
-            'reason',
-            'Justificativa de mudanças'
-          )}
+          ${area('notes', 'Observações gerais', x.notes)}
+          ${area('reason', 'Justificativa de mudanças')}
 
           ${submit('Salvar tratamento')}
         </form>
 
-        ${button(
-          '🔄 Alterar fase ou situação',
-          'situacao'
-        )}
+        ${button('Alterar fase ou situação', 'situacao')}
       `
     ) +
     card(
@@ -1164,19 +1219,19 @@ function exames(x) {
     }))
   ];
 
-  return hero('🔬 Exames') +
+  return hero('Exames') +
     card(
       'Resumo',
       line(
         'Último BK',
         bk
-          ? `${fmt(bk.date)} • ${bk.result}`
+          ? `${fmt(bk.date)} · ${bk.result}`
           : 'Não registrado'
       ) +
       line(
         'Último raio X',
         rx
-          ? `${fmt(rx.date)} • ${rx.result}`
+          ? `${fmt(rx.date)} · ${rx.result}`
           : 'Não registrado'
       ) +
       line(
@@ -1230,7 +1285,7 @@ function exames(x) {
       order(all).map(e => `
         <div class="tb-record">
           <strong>
-            ${fmt(e.date)} •
+            ${fmt(e.date)} ·
             ${esc(e.type)}:
             ${esc(e.result)}
           </strong>
@@ -1247,13 +1302,13 @@ function exames(x) {
 function consultas(x) {
   const visit = upcoming(x);
 
-  return hero('👩‍⚕️ Consultas') +
+  return hero('Consultas') +
     card(
       'Agenda',
       line(
         'Próxima consulta',
         visit
-          ? `${fmt(visit.date)} • ${visit.kind}`
+          ? `${fmt(visit.date)} · ${visit.kind}`
           : 'Não agendada'
       )
     ) +
@@ -1261,13 +1316,7 @@ function consultas(x) {
       'Cadastrar consulta',
       `
         <form id="visitForm">
-          ${field(
-            'date',
-            'Data',
-            'date',
-            '',
-            'required'
-          )}
+          ${field('date', 'Data', 'date', '', 'required')}
 
           ${choice(
             'kind',
@@ -1300,15 +1349,15 @@ function consultas(x) {
       `
     ) +
     card(
-      'Atualizar consultas registradas',
+      'Consultas registradas',
       arr(x.visits).map((v, index) => `
         <div class="tb-record">
           <strong>
-            ${fmt(v.date)} • ${esc(v.kind)}
+            ${fmt(v.date)} · ${esc(v.kind)}
           </strong>
 
           <p>
-            ${esc(v.status)} •
+            ${esc(v.status)} ·
             ${esc(v.outcome || '')}
           </p>
 
@@ -1331,7 +1380,7 @@ function visitEdit(x) {
       button('Voltar às consultas', 'consultas');
   }
 
-  return hero('✏️ Atualizar consulta') +
+  return hero('Atualizar consulta') +
     card(
       'Consulta registrada',
       `
@@ -1382,6 +1431,7 @@ function calendario(x) {
   ).getDate();
 
   const records = obj(x.dayRecords);
+
   const cells = Array(first).fill('<div></div>');
 
   for (let day = 1; day <= days; day++) {
@@ -1402,9 +1452,9 @@ function calendario(x) {
         type="button"
         class="tb-day ${esc(value)}"
         data-day="${date}"
-        title="${esc(tdoLabel(value))}"
+        title="${esc(TDO_LABELS[value] || 'Sem registro')}"
         aria-label="${esc(
-          `${fmt(date)}: ${tdoLabel(value)}`
+          `${fmt(date)}: ${TDO_LABELS[value] || 'Sem registro'}`
         )}"
       >
         ${day}
@@ -1420,7 +1470,7 @@ function calendario(x) {
   const count = value =>
     values.filter(v => v === value).length;
 
-  return hero('📅 Calendário TDO') +
+  return hero('Calendário TDO') +
     card(
       `${MONTHS[Number(month)]} de ${year}`,
       line('TDO observado', count('tdo')) +
@@ -1475,7 +1525,7 @@ function calendario(x) {
           type="button"
           class="tb-action"
           id="tbLoadTdoHistory"
-        >📋 Consultar histórico auditado</button>
+        >Consultar histórico auditado</button>
 
         <div id="tbTdoHistory"></div>
       `
@@ -1483,11 +1533,9 @@ function calendario(x) {
 }
 
 async function updateTdo(date) {
-  const x = patient();
+  const x = current();
 
-  if (!x) {
-    throw Error('Selecione um paciente.');
-  }
+  if (!x) throw Error('Selecione um paciente.');
 
   const oldMark = obj(x.dayRecords)[date] || null;
   const newMark = oldMark === mark ? null : mark;
@@ -1501,8 +1549,8 @@ async function updateTdo(date) {
   const message =
     `Paciente: ${x.name}\n` +
     `Data: ${fmt(date)}\n` +
-    `Registro atual: ${tdoLabel(oldMark)}\n` +
-    `Novo registro: ${tdoLabel(newMark)}\n\n` +
+    `Registro atual: ${TDO_LABELS[oldMark] || 'Sem registro'}\n` +
+    `Novo registro: ${TDO_LABELS[newMark] || 'Sem registro'}\n\n` +
     `Deseja ${action} esta informação?`;
 
   if (!window.confirm(message)) return;
@@ -1519,8 +1567,7 @@ async function updateTdo(date) {
     reason = answer.trim();
 
     if (!reason) {
-      alert('A justificativa é obrigatória.');
-      return;
+      throw Error('A justificativa é obrigatória.');
     }
 
     if (reason.length > 1000) {
@@ -1545,20 +1592,16 @@ async function updateTdo(date) {
 }
 
 async function showTdoHistory() {
-  const x = patient();
+  const x = current();
 
-  if (!x) {
-    throw Error('Selecione um paciente.');
-  }
+  if (!x) throw Error('Selecione um paciente.');
 
   const records = await api(
     `/api/patients/${encodeURIComponent(x.id)}/tdo/history`
   );
 
   if (!Array.isArray(records)) {
-    throw Error(
-      'Não foi possível consultar o histórico.'
-    );
+    throw Error('Não foi possível consultar o histórico.');
   }
 
   const container = $('#tbTdoHistory');
@@ -1587,12 +1630,12 @@ async function showTdoHistory() {
 
         <p>
           Antes:
-          ${esc(tdoLabel(record.previous_mark))}
+          ${esc(TDO_LABELS[record.previous_mark] || 'Sem registro')}
         </p>
 
         <p>
           Depois:
-          ${esc(tdoLabel(record.new_mark))}
+          ${esc(TDO_LABELS[record.new_mark] || 'Sem registro')}
         </p>
 
         <p>Alterado em: ${esc(timestamp)}</p>
@@ -1609,7 +1652,7 @@ async function showTdoHistory() {
 /* RETIRADAS */
 
 function retiradas(x) {
-  return hero('📦 Retiradas') +
+  return hero('Retiradas') +
     card(
       'Registrar entrega',
       `
@@ -1649,7 +1692,7 @@ function retiradas(x) {
           <strong>${fmt(v.date)}</strong>
 
           <p>
-            ${esc(v.quantity)} doses •
+            ${esc(v.quantity)} doses ·
             Retorno ${fmt(v.returnDate)}
           </p>
         </div>
@@ -1667,7 +1710,7 @@ function faltas(x) {
     .sort()
     .reverse();
 
-  return hero('🚨 Faltas e busca ativa') +
+  return hero('Faltas e busca ativa') +
     card(
       'Faltas registradas',
       days.map(date =>
@@ -1714,7 +1757,7 @@ function faltas(x) {
       order(x.contacts).map(c => `
         <div class="tb-record">
           <strong>
-            ${fmt(c.date)} • ${esc(c.type)}
+            ${fmt(c.date)} · ${esc(c.type)}
           </strong>
 
           <p>${esc(c.detail || '')}</p>
@@ -1724,7 +1767,7 @@ function faltas(x) {
     );
 }
 
-/* HISTÓRICO GERAL */
+/* HISTÓRICO */
 
 function historico(x) {
   const entries = [
@@ -1759,8 +1802,7 @@ function historico(x) {
     ...arr(x.visits).map(e => ({
       date: e.date,
       type: `Consulta ${e.kind}`,
-      detail:
-        `${e.status}. ${e.outcome || ''}`
+      detail: `${e.status}. ${e.outcome || ''}`
     })),
 
     ...arr(x.pickups).map(e => ({
@@ -1778,13 +1820,13 @@ function historico(x) {
     }))
   ];
 
-  return hero('📋 Histórico completo') +
+  return hero('Histórico completo') +
     card(
       'Linha do tempo',
       order(entries).map(e => `
         <div class="tb-record">
           <strong>
-            ${fmt(e.date)} • ${esc(e.type)}
+            ${fmt(e.date)} · ${esc(e.type)}
           </strong>
 
           <p>${esc(e.detail || '')}</p>
@@ -1793,25 +1835,22 @@ function historico(x) {
       empty('Nenhum registro.')
     ) +
     card(
-      'Histórico do calendário TDO',
+      'Auditoria TDO',
       `
         <p>
-          Consulte os registros e as alterações
-          auditadas na aba Calendário TDO.
+          As alterações de doses são consultadas
+          no calendário TDO.
         </p>
 
-        ${button(
-          'Abrir calendário TDO',
-          'calendario'
-        )}
+        ${button('Abrir calendário TDO', 'calendario')}
       `
     );
 }
 
-/* CADASTRO */
+/* NOVO PACIENTE */
 
 function novo() {
-  return hero('➕ Novo paciente') +
+  return hero('Novo paciente') +
     card(
       'Cadastrar paciente fictício',
       `
@@ -1839,6 +1878,175 @@ function novo() {
     );
 }
 
+/* RELATÓRIOS */
+
+function relatorios() {
+  const activePatients = patients.filter(active);
+
+  const categories = [
+    'Intensiva',
+    'Manutenção',
+    'Pausado',
+    'Abandono',
+    'Encerrado'
+  ];
+
+  return hero('Relatórios') +
+    card(
+      'Indicadores de acompanhamento',
+      line('Total de cadastros', patients.length) +
+      line('Em tratamento', activePatients.length) +
+      line(
+        'Com pendências',
+        activePatients.filter(
+          x => alertItems(x).length
+        ).length
+      ) +
+      categories.map(category =>
+        line(
+          category,
+          patients.filter(
+            x => state(x) === category
+          ).length
+        )
+      ).join('')
+    ) +
+    card(
+      'Consultar grupos',
+      button('Pacientes', 'pacientes') +
+      button('Primeira fase', 'primeira') +
+      button('Segunda fase', 'segunda') +
+      button('Interrompidos', 'pausados') +
+      button('Abandono', 'abandonos') +
+      button('Encerrados', 'encerrados')
+    );
+}
+
+/* PROTOCOLOS */
+
+function protocolos() {
+  return hero('Protocolos') +
+    card(
+      'Orientações',
+      `
+        <p>
+          O TB em Dia é um instrumento de
+          acompanhamento e não substitui
+          os protocolos vigentes do Ministério
+          da Saúde, a prescrição ou a avaliação
+          clínica.
+        </p>
+
+        <p class="tb-muted">
+          A indicação de BK, os esquemas,
+          as fases do tratamento e a modalidade
+          de TDO devem ser conferidos pela
+          equipe responsável.
+        </p>
+
+        ${button('Tratamento', 'tratamento')}
+        ${button('Exames', 'exames')}
+      `
+    );
+}
+
+/* CONFIGURAÇÕES */
+
+function configuracoes() {
+  return hero('Configurações') +
+    card(
+      'Unidade',
+      line('Unidade', 'UBS Costa Melo') +
+      line('Sistema', 'TB em Dia') +
+      line('Versão', 'Protótipo')
+    ) +
+    card(
+      'Acompanhamento',
+      button('Identificação', 'identificacao') +
+      button('Tratamento', 'tratamento') +
+      button('Retiradas', 'retiradas') +
+      button('Busca ativa', 'faltas') +
+      button('Histórico', 'historico')
+    );
+}
+
+/* MAIS */
+
+function mais() {
+  return hero('Mais funcionalidades') +
+    card(
+      'Acompanhamento',
+      button('Ficha individual', 'ficha') +
+      button('Tratamento', 'tratamento') +
+      button('Retiradas', 'retiradas') +
+      button('Faltas e busca ativa', 'faltas') +
+      button('Histórico', 'historico') +
+      button('Primeira fase', 'primeira') +
+      button('Segunda fase', 'segunda') +
+      button('Interrompidos', 'pausados') +
+      button('Abandono', 'abandonos') +
+      button('Encerrados', 'encerrados') +
+      button('Protocolos', 'protocolos') +
+      button('Configurações', 'configuracoes')
+    );
+}
+
+/* NAVEGAÇÃO INFERIOR */
+
+function adjustNavigation() {
+  const nav = $('.bottom-navigation');
+
+  if (!nav) return;
+
+  const items = [
+    ['home', 'Início', 'painel'],
+    ['users', 'Pacientes', 'pacientes'],
+    ['plus', 'Novo paciente', 'novo'],
+    ['chart', 'Relatórios', 'relatorios'],
+    ['more', 'Mais', 'mais']
+  ];
+
+  nav.innerHTML = items.map(
+    ([name, label, target]) => `
+      <button
+        type="button"
+        data-view="${target}"
+        class="${
+          target === view ? 'active' : ''
+        } ${
+          target === 'novo' ? 'tb-nav-new' : ''
+        }"
+        ${
+          target === view
+            ? 'aria-current="page"'
+            : ''
+        }
+      >
+        <span>
+          ${icon(name, target === 'novo' ? 25 : 21)}
+        </span>
+
+        ${label}
+      </button>
+    `
+  ).join('');
+
+  nav.querySelectorAll('[data-view]').forEach(
+    element => {
+      element.onclick = () =>
+        navigate(element.dataset.view);
+    }
+  );
+}
+
+function navigate(target) {
+  view = target;
+  filter = '';
+
+  render();
+  window.scrollTo(0, 0);
+}
+
 /* RENDERIZAÇÃO */
 
 function render() {
@@ -1850,9 +2058,11 @@ function render() {
     selector.innerHTML = patients.map(x => `
       <option
         value="${esc(x.id)}"
-        ${String(x.id) === String(selected)
-          ? 'selected'
-          : ''}
+        ${
+          String(x.id) === String(selected)
+            ? 'selected'
+            : ''
+        }
       >${esc(x.name)}</option>
     `).join('') ||
       '<option value="">Sem pacientes</option>';
@@ -1872,36 +2082,44 @@ function render() {
       html = novo();
     } else if (view === 'pacientes') {
       html = listing(
-        '👥 Todos os pacientes',
+        'Todos os pacientes',
         () => true
       );
     } else if (view === 'primeira') {
       html = listing(
-        '💊 Primeira fase',
+        'Primeira fase',
         q => state(q) === 'Intensiva'
       );
     } else if (view === 'segunda') {
       html = listing(
-        '🌿 Segunda fase',
+        'Segunda fase',
         q => state(q) === 'Manutenção'
       );
     } else if (view === 'pausados') {
       html = listing(
-        '⏸️ Interrompidos',
+        'Interrompidos',
         q => state(q) === 'Pausado'
       );
     } else if (view === 'abandonos') {
       html = listing(
-        '⚠️ Abandono',
+        'Abandono',
         q => state(q) === 'Abandono'
       );
     } else if (view === 'encerrados') {
       html = listing(
-        '🏁 Encerrados',
+        'Encerrados',
         q => state(q) === 'Encerrado'
       );
+    } else if (view === 'relatorios') {
+      html = relatorios();
+    } else if (view === 'protocolos') {
+      html = protocolos();
+    } else if (view === 'configuracoes') {
+      html = configuracoes();
+    } else if (view === 'mais') {
+      html = mais();
     } else if (!x) {
-      html = hero('Nenhum paciente') +
+      html = hero('Nenhum paciente selecionado') +
         card(
           'Cadastro',
           button('Cadastrar paciente', 'novo')
@@ -1937,32 +2155,39 @@ function render() {
     );
   }
 
+  const patientToolbar = $('.patient-toolbar');
+  const dateToolbar = $('.date-toolbar');
+
+  if (patientToolbar) {
+    patientToolbar.hidden = view === 'painel';
+  }
+
+  if (dateToolbar) {
+    dateToolbar.hidden = ![
+      'calendario',
+      'exames',
+      'ficha',
+      'faltas',
+      'relatorios'
+    ].includes(view);
+  }
+
+  adjustNavigation();
   bind();
 }
 
 /* EVENTOS */
 
 function bind() {
-  document.querySelectorAll(
-    '#content [data-view]'
-  ).forEach(element => {
-    element.onclick = () => {
-      view = element.dataset.view;
-      filter = '';
-      render();
-      window.scrollTo(0, 0);
-    };
+  $$('#content [data-view]').forEach(element => {
+    element.onclick = () =>
+      navigate(element.dataset.view);
   });
 
-  document.querySelectorAll(
-    '#content [data-patient]'
-  ).forEach(element => {
+  $$('#content [data-patient]').forEach(element => {
     element.onclick = () => {
       selected = element.dataset.patient;
-      view = 'ficha';
-      filter = '';
-      render();
-      window.scrollTo(0, 0);
+      navigate('ficha');
     };
   });
 
@@ -1972,55 +2197,88 @@ function bind() {
     search.oninput = () => {
       filter = search.value.toLowerCase();
 
-      $('#tbList')
-        .querySelectorAll('[data-patient]')
+      $$('#tbList [data-patient]').forEach(element => {
+        const x = patients.find(
+          p => String(p.id) === element.dataset.patient
+        );
+
+        const text = [
+          x?.name,
+          x?.sinan,
+          x?.pront,
+          x?.cpf
+        ].join(' ').toLowerCase();
+
+        element.hidden = !text.includes(filter);
+      });
+    };
+  }
+
+  const homeSearch = $('#tbHomeSearch');
+
+  if (homeSearch) {
+    homeSearch.oninput = () => {
+      const query = homeSearch.value
+        .trim()
+        .toLowerCase();
+
+      const found = patients.filter(x =>
+        active(x) &&
+        [
+          x.name,
+          x.sinan,
+          x.pront,
+          x.cpf
+        ].join(' ').toLowerCase().includes(query)
+      );
+
+      const results = $('#tbHomeResults');
+
+      if (!results) return;
+
+      results.innerHTML =
+        found.slice(0, query ? 30 : 6)
+          .map(person)
+          .join('') ||
+        empty('Nenhum paciente encontrado.');
+
+      $$('#tbHomeResults [data-patient]')
         .forEach(element => {
-          element.hidden =
-            !element
-              .querySelector('strong')
-              .textContent
-              .toLowerCase()
-              .includes(filter);
+          element.onclick = () => {
+            selected = element.dataset.patient;
+            navigate('ficha');
+          };
         });
     };
   }
 
-  document.querySelectorAll(
-    '#content [name="mark"]'
-  ).forEach(input => {
+  $$('#content [name="mark"]').forEach(input => {
     input.onchange = () => {
       mark = input.value;
     };
   });
 
-  document.querySelectorAll(
-    '#content [data-day]'
-  ).forEach(element => {
-    element.onclick = () => safe(
-      () => updateTdo(element.dataset.day)
-    );
+  $$('#content [data-day]').forEach(element => {
+    element.onclick = () =>
+      safe(() => updateTdo(element.dataset.day));
   });
 
-  const tdoHistory = $('#tbLoadTdoHistory');
-
-  if (tdoHistory) {
-    tdoHistory.onclick = () => safe(
-      showTdoHistory
-    );
+  if ($('#tbLoadTdoHistory')) {
+    $('#tbLoadTdoHistory').onclick = () =>
+      safe(showTdoHistory);
   }
 
-  document.querySelectorAll(
-    '#content [data-visit-index]'
-  ).forEach(element => {
-    element.onclick = () => {
-      editVisitIndex = Number(
-        element.dataset.visitIndex
-      );
+  $$('#content [data-visit-index]').forEach(
+    element => {
+      element.onclick = () => {
+        editVisitIndex = Number(
+          element.dataset.visitIndex
+        );
 
-      view = 'visitEdit';
-      render();
-    };
-  });
+        navigate('visitEdit');
+      };
+    }
+  );
 
   const forms = [
     [
@@ -2040,6 +2298,7 @@ function bind() {
 
         selected = created.id;
         view = 'ficha';
+
         await refresh();
       }
     ],
@@ -2052,8 +2311,7 @@ function bind() {
         );
 
         await save(data);
-        view = 'ficha';
-        render();
+        navigate('ficha');
       }
     ],
 
@@ -2067,27 +2325,20 @@ function bind() {
         );
 
         if (!data.reason.trim()) {
-          throw Error(
-            'Informe a justificativa.'
-          );
+          throw Error('Informe a justificativa.');
         }
 
         if (data.date > nowDate()) {
-          throw Error(
-            'Data futura não permitida.'
-          );
+          throw Error('Data futura não permitida.');
         }
 
         if (
           data.destination === 'Encerrado' &&
           data.outcome === 'Não informado'
         ) {
-          throw Error(
-            'Informe o desfecho.'
-          );
+          throw Error('Informe o desfecho.');
         }
 
-        const previous = state(x);
         const patch = {};
 
         if (
@@ -2097,9 +2348,7 @@ function bind() {
         ) {
           patch.status = data.destination;
           patch.phase = x.phase || 'Não informada';
-        } else if (
-          data.destination === 'Encerrado'
-        ) {
+        } else if (data.destination === 'Encerrado') {
           patch.status = 'Encerrado';
           patch.phase = 'Encerrado';
           patch.actualEnd = data.date;
@@ -2115,15 +2364,14 @@ function bind() {
           ...arr(x.phaseHistory),
           {
             date: data.date,
-            from: previous,
+            from: state(x),
             to: data.destination,
             notes: data.reason
           }
         ];
 
         await save(patch);
-        view = 'ficha';
-        render();
+        navigate('ficha');
       }
     ],
 
@@ -2137,9 +2385,7 @@ function bind() {
         );
 
         if (data.date > nowDate()) {
-          throw Error(
-            'Data futura não permitida.'
-          );
+          throw Error('Data futura não permitida.');
         }
 
         if (
@@ -2215,8 +2461,7 @@ function bind() {
         }
 
         await save(patch);
-        view = 'ficha';
-        render();
+        navigate('ficha');
       }
     ],
 
@@ -2230,9 +2475,7 @@ function bind() {
         );
 
         if (data.date > nowDate()) {
-          throw Error(
-            'Data futura não permitida.'
-          );
+          throw Error('Data futura não permitida.');
         }
 
         const record = {
@@ -2293,9 +2536,7 @@ function bind() {
         );
 
         if (!visits[editVisitIndex]) {
-          throw Error(
-            'Consulta não encontrada.'
-          );
+          throw Error('Consulta não encontrada.');
         }
 
         const data = Object.fromEntries(
@@ -2309,8 +2550,7 @@ function bind() {
         };
 
         await save({ visits });
-        view = 'consultas';
-        render();
+        navigate('consultas');
       }
     ],
 
@@ -2327,9 +2567,7 @@ function bind() {
           data.date > nowDate() ||
           data.returnDate <= data.date
         ) {
-          throw Error(
-            'Verifique as datas.'
-          );
+          throw Error('Verifique as datas.');
         }
 
         await save({
@@ -2384,17 +2622,13 @@ function bind() {
 /* INICIALIZAÇÃO */
 
 function start() {
-  const loginForm = $('#loginForm');
-
-  if (loginForm) {
-    loginForm.onsubmit = login;
+  if ($('#loginForm')) {
+    $('#loginForm').onsubmit = login;
   }
 
-  const logoutButton = $('#logout');
-
-  if (logoutButton) {
-    logoutButton.onclick = () => safe(
-      async () => {
+  if ($('#logout')) {
+    $('#logout').onclick = () =>
+      safe(async () => {
         await api('/api/logout', {
           method: 'POST'
         });
@@ -2402,53 +2636,33 @@ function start() {
         authAttempt++;
         patients = [];
         selected = '';
+
         showLogin('');
-      }
-    );
+      });
   }
 
-  const newButton = $('#new');
-
-  if (newButton) {
-    newButton.onclick = () => {
-      view = 'novo';
-      render();
-    };
+  if ($('#new')) {
+    $('#new').onclick = () => navigate('novo');
   }
 
-  const patientSelector = $('#patient');
-
-  if (patientSelector) {
-    patientSelector.onchange = event => {
+  if ($('#patient')) {
+    $('#patient').onchange = event => {
       selected = event.target.value;
-      view = 'ficha';
-      render();
+      navigate('ficha');
     };
   }
 
-  document.querySelectorAll(
-    'nav button'
-  ).forEach(element => {
-    element.onclick = () => {
-      view = element.dataset.view;
-      render();
-    };
-  });
+  if ($('#year')) {
+    $('#year').value = year;
 
-  const yearSelector = $('#year');
-  const monthSelector = $('#month');
-
-  if (yearSelector) {
-    yearSelector.value = year;
-
-    yearSelector.onchange = event => {
+    $('#year').onchange = event => {
       year = event.target.value;
       render();
     };
   }
 
-  if (monthSelector) {
-    monthSelector.innerHTML = MONTHS.map(
+  if ($('#month')) {
+    $('#month').innerHTML = MONTHS.map(
       (name, index) => `
         <option value="${index}">
           ${name}
@@ -2456,9 +2670,9 @@ function start() {
       `
     ).join('');
 
-    monthSelector.value = month;
+    $('#month').value = month;
 
-    monthSelector.onchange = event => {
+    $('#month').onchange = event => {
       month = event.target.value;
       render();
     };
