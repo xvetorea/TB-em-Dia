@@ -1,89 +1,190 @@
+
 <!doctype html>
 <html lang="pt-BR">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>TB em Dia | Gestão da Tuberculose</title>
-<meta name="theme-color" content="#285c49">
-<meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="TB em Dia">
-<link rel="manifest" href="/manifest.webmanifest">
-<link rel="apple-touch-icon" href="/icon-192.png">
-<link rel="stylesheet" href="/style.css">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+
+  <title>TB em Dia | UBS Costa Melo</title>
+
+  <meta name="theme-color" content="#285c49">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="TB em Dia">
+
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="apple-touch-icon" href="/icon-192.png">
+  <link rel="stylesheet" href="/style.css?v=20261031-1">
 </head>
+
 <body>
-<header class="site-header">
-  <div class="brand">
-    <strong>TB em Dia</strong>
-    <span>Gestão e acompanhamento da tuberculose na Atenção Primária</span>
-  </div>
-  <button id="logout" type="button" hidden>Sair</button>
-</header>
-<main>
-<section id="login">
-  <div class="login-brand">TB <span>em Dia</span></div>
-  <h1>Bem-vindo!</h1>
-  <p>Acompanhamento do tratamento da tuberculose em um só lugar.</p>
-  <form id="loginForm">
-    <label for="username">
-      Usuário
-      <input id="username" type="text" autocomplete="username" required>
-    </label>
-    <label for="password">
-      Senha
-      <input id="password" type="password" autocomplete="current-password" required>
-    </label>
-    <button type="submit">Entrar</button>
-  </form>
-  <p class="error" id="loginError" role="alert"></p>
-</section>
-<section id="app" hidden>
-  <div class="toolbar patient-toolbar">
-    <label class="toolbar-label" for="patient">
-      Paciente selecionado
-      <select id="patient">
-        <option value="">Selecione um paciente</option>
-      </select>
-    </label>
-    <button id="new" type="button">+ Paciente</button>
-  </div>
-  <nav hidden aria-label="Navegação do aplicativo">
-    <button type="button" data-view="painel">Início</button>
-    <button type="button" data-view="ficha">Ficha</button>
-    <button type="button" data-view="calendario">TDO</button>
-    <button type="button" data-view="consultas">Consultas</button>
-    <button type="button" data-view="exames">Exames</button>
-    <button type="button" data-view="historico">Histórico</button>
-    <button type="button" data-view="faltas">Busca ativa</button>
-    <button type="button" data-view="retiradas">Retiradas</button>
-    <button type="button" data-view="tratamento">Tratamento</button>
-  </nav>
-  <div class="toolbar date-toolbar">
-    <label class="toolbar-label" for="year">
-      Ano
-      <select id="year">
-        <option value="2025">2025</option>
-        <option value="2026">2026</option>
-        <option value="2027">2027</option>
-        <option value="2028">2028</option>
-        <option value="2029">2029</option>
-        <option value="2030">2030</option>
-      </select>
-    </label>
-    <label class="toolbar-label" for="month">
-      Mês
-      <select id="month"></select>
-    </label>
-  </div>
-  <div id="content" aria-live="polite"></div>
-  <p class="foot">
-    Protótipo em desenvolvimento.
-    Não substitui o prontuário oficial, a prescrição ou a avaliação clínica.
-    O uso de dados reais depende de autorização institucional,
-    medidas de segurança e adequação à LGPD.
-  </p>
-</section>
-</main>
-<script src="/app.js" defer></script>
+
+  <header class="site-header">
+    <div class="brand">
+      <div class="brand-symbol" aria-hidden="true">
+        <svg viewBox="0 0 64 64" fill="none">
+          <path d="M32 10V34" stroke="currentColor" stroke-width="4" stroke-linecap="round"/>
+          <path d="M32 26C25 18 22 12 17 15C9 20 6 33 7 44C8 54 17 58 25 53C30 50 30 43 30 35" stroke="currentColor" stroke-width="3.5" stroke-linejoin="round"/>
+          <path d="M32 26C39 18 42 12 47 15C55 20 58 33 57 44C56 54 47 58 39 53C34 50 34 43 34 35" stroke="currentColor" stroke-width="3.5" stroke-linejoin="round"/>
+        </svg>
+      </div>
+
+      <div class="brand-copy">
+        <strong>TB em Dia</strong>
+        <span>Vigilância em Saúde | UBS Costa Melo</span>
+      </div>
+    </div>
+
+    <button id="logout" type="button" hidden>
+      Sair
+    </button>
+  </header>
+
+  <main>
+
+    <section id="login">
+      <div class="login-brand">
+        TB <span>em Dia</span>
+      </div>
+
+      <h1>Bem-vindo!</h1>
+
+      <p>
+        Acompanhamento do tratamento da tuberculose
+        em um só lugar.
+      </p>
+
+      <form id="loginForm">
+        <label for="username">
+          Usuário
+          <input
+            id="username"
+            type="text"
+            autocomplete="username"
+            required
+          >
+        </label>
+
+        <label for="password">
+          Senha
+          <input
+            id="password"
+            type="password"
+            autocomplete="current-password"
+            required
+          >
+        </label>
+
+        <button type="submit">
+          Entrar
+        </button>
+      </form>
+
+      <p
+        class="error"
+        id="loginError"
+        role="alert"
+      ></p>
+    </section>
+
+    <section id="app" hidden>
+
+      <div class="toolbar patient-toolbar">
+        <label class="toolbar-label" for="patient">
+          Paciente selecionado
+          <select id="patient">
+            <option value="">
+              Selecione um paciente
+            </option>
+          </select>
+        </label>
+
+        <button id="new" type="button">
+          + Paciente
+        </button>
+      </div>
+
+      <div class="toolbar date-toolbar">
+        <label class="toolbar-label" for="year">
+          Ano
+          <select id="year">
+            <option value="2025">2025</option>
+            <option value="2026">2026</option>
+            <option value="2027">2027</option>
+            <option value="2028">2028</option>
+            <option value="2029">2029</option>
+            <option value="2030">2030</option>
+          </select>
+        </label>
+
+        <label class="toolbar-label" for="month">
+          Mês
+          <select id="month"></select>
+        </label>
+      </div>
+
+      <div id="content" aria-live="polite"></div>
+
+      <nav
+        class="bottom-navigation"
+        aria-label="Navegação principal"
+      >
+        <button
+          type="button"
+          data-view="painel"
+          class="active"
+        >
+          <span aria-hidden="true">⌂</span>
+          Início
+        </button>
+
+        <button
+          type="button"
+          data-view="pacientes"
+        >
+          <span aria-hidden="true">♧</span>
+          Pacientes
+        </button>
+
+        <button
+          type="button"
+          data-view="calendario"
+        >
+          <span aria-hidden="true">▦</span>
+          TDO
+        </button>
+
+        <button
+          type="button"
+          data-view="exames"
+        >
+          <span aria-hidden="true">✚</span>
+          Exames
+        </button>
+
+        <button
+          type="button"
+          data-view="historico"
+        >
+          <span aria-hidden="true">▤</span>
+          Histórico
+        </button>
+      </nav>
+
+      <p class="foot">
+        Protótipo em desenvolvimento.
+        Não substitui o prontuário oficial,
+        a prescrição ou a avaliação clínica.
+        O uso de dados reais depende de
+        autorização institucional,
+        medidas de segurança e adequação à LGPD.
+      </p>
+
+    </section>
+
+  </main>
+
+  <script src="/app.js?v=20261031-1" defer></script>
+
 </body>
 </html>
