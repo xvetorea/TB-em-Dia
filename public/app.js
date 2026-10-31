@@ -18,8 +18,7 @@ const $ = selector => document.querySelector(selector);
 const $$ = selector =>
   Array.from(document.querySelectorAll(selector));
 
-const PHOTO =
-  '/0A97FEAF-FDDF-4FE2-8D96-9DA84D6D71BA.jpeg';
+const PHOTO = '/IMG_1603.png';
 
 const MONTHS = [
   'Janeiro', 'Fevereiro', 'Março', 'Abril',
@@ -2690,3 +2689,4 @@ if (document.readyState === 'loading') {
 } else {
   start();
 }
+
