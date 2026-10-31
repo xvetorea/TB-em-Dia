@@ -2,15 +2,15 @@
 'use strict';
 
 /*
- TB EM DIA
- Painel verde e terracota
- UBS Costa Melo
+  TB EM DIA
+  UBS Costa Melo
 
- Login, cadastro, tratamento, exames,
- consultas, TDO auditado, busca ativa
- e histórico.
+  Painel, pacientes, tratamento, exames,
+  consultas, TDO auditado, busca ativa
+  e histórico.
 
- Protótipo para dados fictícios.
+  Os registros são armazenados pelo servidor.
+  O sistema não substitui avaliação clínica.
 */
 
 const $ = selector => document.querySelector(selector);
@@ -40,6 +40,20 @@ function nowDate() {
   return new Date(
     d.getTime() - d.getTimezoneOffset() * 60000
   ).toISOString().slice(0, 10);
+}
+
+function localDate(value) {
+  const d = new Date(`${value}T12:00:00`);
+
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
+function dateString(d) {
+  return [
+    d.getFullYear(),
+    String(d.getMonth() + 1).padStart(2, '0'),
+    String(d.getDate()).padStart(2, '0')
+  ].join('-');
 }
 
 const esc = value =>
@@ -99,27 +113,49 @@ const current = () =>
     x => String(x.id) === String(selected)
   );
 
-function state(x) {
+/* SITUAÇÃO E FASE SÃO INFORMAÇÕES DISTINTAS */
+
+function situation(x) {
   if (
     x.status === 'Encerrado' ||
     x.phase === 'Encerrado'
-  ) return 'Encerrado';
+  ) {
+    return 'Encerrado';
+  }
 
   if (x.status === 'Abandono') return 'Abandono';
   if (x.status === 'Pausado') return 'Pausado';
-
-  if (x.phase === 'Manutenção') return 'Manutenção';
-
-  if (
-    x.phase === 'Intensiva' ||
-    x.phase === 'Intensiva prolongada'
-  ) return 'Intensiva';
+  if (x.status === 'Ativo') return 'Ativo';
 
   return 'Não informada';
 }
 
+function phase(x) {
+  return x.phase || 'Não informada';
+}
+
+function state(x) {
+  const status = situation(x);
+
+  if (status !== 'Ativo') return status;
+
+  if (phase(x) === 'Manutenção') {
+    return 'Manutenção';
+  }
+
+  if (phase(x) === 'Intensiva') {
+    return 'Intensiva';
+  }
+
+  if (phase(x) === 'Intensiva prolongada') {
+    return 'Intensiva prolongada';
+  }
+
+  return 'Ativo';
+}
+
 function active(x) {
-  return !['Encerrado', 'Abandono'].includes(state(x));
+  return situation(x) === 'Ativo';
 }
 
 function upcoming(x) {
@@ -131,6 +167,37 @@ function upcoming(x) {
     .sort((a, b) =>
       String(a.date).localeCompare(String(b.date))
     )[0];
+}
+
+function weekBounds() {
+  const today = localDate(nowDate());
+  const offset = (today.getDay() + 6) % 7;
+
+  const monday = new Date(today);
+  monday.setDate(monday.getDate() - offset);
+
+  const sunday = new Date(monday);
+  sunday.setDate(sunday.getDate() + 6);
+
+  return {
+    start: dateString(monday),
+    end: dateString(sunday)
+  };
+}
+
+function weeklyConsultations() {
+  const week = weekBounds();
+
+  return patients.reduce(
+    (total, x) =>
+      total + arr(x.visits).filter(
+        v =>
+          v.date >= week.start &&
+          v.date <= week.end &&
+          ['Agendada', 'Compareceu'].includes(v.status)
+      ).length,
+    0
+  );
 }
 
 function icon(name, size = 22) {
@@ -645,6 +712,38 @@ async function initializeApp() {
 
 /* ALERTAS */
 
+function bkRecordsInMonth(x) {
+  return arr(x.bks).filter(
+    b => String(b.date || '').startsWith(ym())
+  );
+}
+
+function bkSituation(x) {
+  const records = bkRecordsInMonth(x);
+
+  if (!records.length) {
+    return 'Sem registro no mês';
+  }
+
+  const performed = records.some(
+    b => !['Não realizado'].includes(b.result)
+  );
+
+  if (!performed) {
+    return 'Registrado como não realizado';
+  }
+
+  const waiting = records.some(
+    b => b.result === 'Aguardando resultado'
+  );
+
+  if (waiting) {
+    return 'Há resultado pendente';
+  }
+
+  return 'Há exame registrado';
+}
+
 function alertItems(x) {
   if (!active(x)) return [];
 
@@ -653,14 +752,27 @@ function alertItems(x) {
   if (
     x.start &&
     ym() >= String(x.start).slice(0, 7) &&
-    ym() <= nowDate().slice(0, 7) &&
-    !arr(x.bks).some(
-      b => String(b.date || '').startsWith(ym())
-    )
+    ym() <= nowDate().slice(0, 7)
   ) {
-    alerts.push(
-      'Verificar indicação e registro do BK no mês.'
-    );
+    const bk = bkSituation(x);
+
+    if (bk === 'Sem registro no mês') {
+      alerts.push(
+        'Verificar indicação e registro do BK neste mês.'
+      );
+    } else if (
+      bk === 'Registrado como não realizado'
+    ) {
+      alerts.push(
+        'BK consta como não realizado neste mês.'
+      );
+    } else if (
+      bk === 'Há resultado pendente'
+    ) {
+      alerts.push(
+        'Há resultado de BK aguardando atualização.'
+      );
+    }
   }
 
   if (
@@ -670,7 +782,9 @@ function alertItems(x) {
         value === 'falta'
     )
   ) {
-    alerts.push('Há falta registrada no calendário.');
+    alerts.push(
+      'Há falta registrada no calendário TDO.'
+    );
   }
 
   if (
@@ -685,13 +799,31 @@ function alertItems(x) {
     );
   }
 
-  if (state(x) === 'Pausado') {
-    alerts.push(
-      'Tratamento interrompido: verificar acompanhamento.'
-    );
-  }
-
   return alerts;
+}
+
+function pendingPatient(x) {
+  const alerts = alertItems(x);
+
+  return `
+    <div class="tb-record">
+      <button
+        type="button"
+        class="tb-action"
+        data-patient="${esc(x.id)}"
+      >
+        ${esc(x.name || 'Paciente sem nome')}
+        ${icon('chevron', 15)}
+      </button>
+
+      ${alerts.map(message => `
+        <p class="tb-muted">
+          ${icon('alert', 15)}
+          ${esc(message)}
+        </p>
+      `).join('')}
+    </div>
+  `;
 }
 
 /* PAINEL PRINCIPAL */
@@ -700,44 +832,11 @@ function painel() {
   const activePatients = patients.filter(active);
 
   const closed = patients.filter(
-    x => state(x) === 'Encerrado'
+    x => situation(x) === 'Encerrado'
   ).length;
 
-  const flagged = activePatients.filter(
+  const pendingPatients = activePatients.filter(
     x => alertItems(x).length > 0
-  ).length;
-
-  const today = nowDate();
-
-  const day = new Date(
-    `${today}T12:00:00`
-  ).getDay();
-
-  const mondayOffset = (day + 6) % 7;
-
-  const mondayDate = new Date(
-    `${today}T12:00:00`
-  );
-
-  mondayDate.setDate(
-    mondayDate.getDate() - mondayOffset
-  );
-
-  const monday = [
-    mondayDate.getFullYear(),
-    String(mondayDate.getMonth() + 1).padStart(2, '0'),
-    String(mondayDate.getDate()).padStart(2, '0')
-  ].join('-');
-
-  const weeklyVisits = patients.reduce(
-    (total, x) =>
-      total + arr(x.visits).filter(
-        v =>
-          v.date >= monday &&
-          v.date <= today &&
-          ['Agendada', 'Compareceu'].includes(v.status)
-      ).length,
-    0
   );
 
   const items = [
@@ -830,7 +929,7 @@ function painel() {
       <input
         id="tbHomeSearch"
         type="search"
-        placeholder="Buscar nome, CPF, SINAN ou prontuário..."
+        placeholder="Buscar nome, SINAN ou prontuário..."
         aria-label="Buscar paciente"
       >
 
@@ -865,7 +964,7 @@ function painel() {
         <span class="tb-stat-icon">
           ${icon('alert', 17)}
         </span>
-        <strong>${flagged}</strong>
+        <strong>${pendingPatients.length}</strong>
         <span>Com pendências</span>
       </div>
 
@@ -873,7 +972,7 @@ function painel() {
         <span class="tb-stat-icon">
           ${icon('calendar', 17)}
         </span>
-        <strong>${weeklyVisits}</strong>
+        <strong>${weeklyConsultations()}</strong>
         <span>Consultas da semana</span>
       </div>
     </div>
@@ -906,21 +1005,13 @@ function painel() {
     </section>
 
     ${
-      flagged
+      pendingPatients.length
         ? card(
             'Pendências de acompanhamento',
-            activePatients
-              .filter(x => alertItems(x).length)
+            pendingPatients
               .slice(0, 5)
-              .map(x => `
-                ${person(x)}
-                ${alertItems(x).map(message => `
-                  <div class="tb-alert">
-                    ${icon('alert', 17)}
-                    ${esc(message)}
-                  </div>
-                `).join('')}
-              `).join('')
+              .map(pendingPatient)
+              .join('')
           )
         : ''
     }
@@ -951,7 +1042,7 @@ function listing(title, predicate) {
   );
 }
 
-/* FICHA */
+/* FICHA INDIVIDUAL */
 
 function ficha(x) {
   const bk = last(x.bks);
@@ -962,8 +1053,8 @@ function ficha(x) {
   return hero('Ficha individual') +
     card(
       esc(x.name),
-      line('Situação', state(x)) +
-      line('Fase', x.phase) +
+      line('Situação', situation(x)) +
+      line('Fase', phase(x)) +
       line('Início', fmt(x.start)) +
       line('Término previsto', fmt(x.expectedEnd)) +
       line('Término efetivo', fmt(x.actualEnd)) +
@@ -1051,16 +1142,17 @@ function situacao(x) {
       'Registrar mudança',
       `
         <p class="tb-muted">
-          A mudança deve corresponder ao
-          registro clínico documentado.
+          Registre somente mudanças confirmadas
+          pela equipe e documentadas no atendimento.
         </p>
 
         <form id="statusForm">
-          ${line('Situação atual', state(x))}
+          ${line('Situação atual', situation(x))}
+          ${line('Fase atual', phase(x))}
 
           ${choice(
             'destination',
-            'Nova situação',
+            'Nova situação ou fase',
             [
               'Intensiva',
               'Intensiva prolongada',
@@ -1235,11 +1327,7 @@ function exames(x) {
       ) +
       line(
         'BK no mês selecionado',
-        arr(x.bks).some(
-          b => String(b.date || '').startsWith(ym())
-        )
-          ? 'Registrado'
-          : 'Sem registro'
+        bkSituation(x)
       )
     ) +
     card(
@@ -1535,6 +1623,12 @@ async function updateTdo(date) {
   const x = current();
 
   if (!x) throw Error('Selecione um paciente.');
+
+  if (date > nowDate()) {
+    throw Error(
+      'Não é permitido registrar TDO em data futura.'
+    );
+  }
 
   const oldMark = obj(x.dayRecords)[date] || null;
   const newMark = oldMark === mark ? null : mark;
@@ -1851,7 +1945,7 @@ function historico(x) {
 function novo() {
   return hero('Novo paciente') +
     card(
-      'Cadastrar paciente fictício',
+      'Cadastrar paciente',
       `
         <form id="newPatientForm">
           ${field(
@@ -1884,6 +1978,7 @@ function relatorios() {
 
   const categories = [
     'Intensiva',
+    'Intensiva prolongada',
     'Manutenção',
     'Pausado',
     'Abandono',
@@ -1900,6 +1995,10 @@ function relatorios() {
         activePatients.filter(
           x => alertItems(x).length
         ).length
+      ) +
+      line(
+        'Consultas da semana',
+        weeklyConsultations()
       ) +
       categories.map(category =>
         line(
@@ -1941,6 +2040,12 @@ function protocolos() {
           as fases do tratamento e a modalidade
           de TDO devem ser conferidos pela
           equipe responsável.
+        </p>
+
+        <p class="tb-muted">
+          A contagem de registros no calendário
+          não determina automaticamente a
+          mudança de fase do tratamento.
         </p>
 
         ${button('Tratamento', 'tratamento')}
@@ -2087,27 +2192,31 @@ function render() {
     } else if (view === 'primeira') {
       html = listing(
         'Primeira fase',
-        q => state(q) === 'Intensiva'
+        q => situation(q) === 'Ativo' &&
+          ['Intensiva', 'Intensiva prolongada'].includes(
+            phase(q)
+          )
       );
     } else if (view === 'segunda') {
       html = listing(
         'Segunda fase',
-        q => state(q) === 'Manutenção'
+        q => situation(q) === 'Ativo' &&
+          phase(q) === 'Manutenção'
       );
     } else if (view === 'pausados') {
       html = listing(
         'Interrompidos',
-        q => state(q) === 'Pausado'
+        q => situation(q) === 'Pausado'
       );
     } else if (view === 'abandonos') {
       html = listing(
         'Abandono',
-        q => state(q) === 'Abandono'
+        q => situation(q) === 'Abandono'
       );
     } else if (view === 'encerrados') {
       html = listing(
         'Encerrados',
-        q => state(q) === 'Encerrado'
+        q => situation(q) === 'Encerrado'
       );
     } else if (view === 'relatorios') {
       html = relatorios();
@@ -2204,8 +2313,7 @@ function bind() {
         const text = [
           x?.name,
           x?.sinan,
-          x?.pront,
-          x?.cpf
+          x?.pront
         ].join(' ').toLowerCase();
 
         element.hidden = !text.includes(filter);
@@ -2226,8 +2334,7 @@ function bind() {
         [
           x.name,
           x.sinan,
-          x.pront,
-          x.cpf
+          x.pront
         ].join(' ').toLowerCase().includes(query)
       );
 
@@ -2689,4 +2796,3 @@ if (document.readyState === 'loading') {
 } else {
   start();
 }
-
