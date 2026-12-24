@@ -1,21 +1,23 @@
-
 {
-  "name": "tb-em-dia-servidor",
-  "version": "0.3.0",
-  "private": true,
-  "scripts": {
-    "start": "node server.js",
-    "setup": "node gerar-acesso.js",
-    "check": "node --check server.js && node --check public/app.js"
-  },
-  "engines": {
-    "node": ">=20"
-  },
   "dependencies": {
     "express": "^4.21.2",
-    "better-sqlite3": "^12.4.1",
-    "pg": "^8.13.1",
+    "express-rate-limit": "^7.5.0",
     "helmet": "^8.0.0",
-    "express-rate-limit": "^7.5.0"
-  }
+    "pg": "^8.13.1"
+  },
+  "description": "Aplicativo de monitoramento do tratamento da tuberculose na Atenção Primária à Saúde",
+  "engines": {
+    "node": ">=22.5"
+  },
+  "license": "UNLICENSED",
+  "name": "tb-em-dia-servidor",
+  "private": true,
+  "scripts": {
+    "check": "node --check server.js && node --check store.js && node --check public/app.js && node --check public/sw.js && node --check gerar-acesso.js",
+    "demo": "node server.js --demo",
+    "setup": "node gerar-acesso.js",
+    "start": "node server.js",
+    "test": "node --test"
+  },
+  "version": "0.4.0"
 }
