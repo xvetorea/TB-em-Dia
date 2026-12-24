@@ -480,29 +480,8 @@ async function api(url, options = {}) {
 }
 
 function showLoginError(message) {
-  const loginElement = $('#login');
-
-  if (!loginElement) return;
-
-  let element = $('#tbLoginError');
-
-  if (!element) {
-    element = document.createElement('p');
-    element.id = 'tbLoginError';
-    element.setAttribute('role', 'alert');
-
-    element.style.cssText = [
-      'color:#a52a2a',
-      'background:#fff0ed',
-      'padding:12px',
-      'border-radius:12px',
-      'font-size:14px',
-      'margin:12px 0'
-    ].join(';');
-
-    ($('#loginForm') || loginElement)
-      .appendChild(element);
-  }
+  const element = $('#loginError');
+  if (!element) return;
 
   element.textContent = message;
   element.hidden = !message;
@@ -2728,6 +2707,12 @@ function bind() {
 /* INICIALIZAÇÃO */
 
 function start() {
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('/sw.js').catch(() => {
+      // O aplicativo continua funcionando sem o cache do PWA.
+    });
+  }
+
   if ($('#loginForm')) {
     $('#loginForm').onsubmit = login;
   }
@@ -2759,6 +2744,17 @@ function start() {
   }
 
   if ($('#year')) {
+    const currentYear = Number(nowDate().slice(0, 4));
+    const years = [];
+    for (let value = currentYear - 2; value <= currentYear + 5; value++) {
+      years.push(value);
+    }
+    if (!years.includes(Number(year))) years.push(Number(year));
+
+    $('#year').innerHTML = years
+      .sort((a, b) => a - b)
+      .map(value => `<option value="${value}">${value}</option>`)
+      .join('');
     $('#year').value = year;
 
     $('#year').onchange = event => {

@@ -235,6 +235,14 @@ main {
   background: var(--primary-dark);
 }
 
+#loginError {
+  margin: 12px 0 0;
+  padding: 12px;
+  border-radius: 12px;
+  background: #fff0ed;
+  color: #a52a2a;
+}
+
 /* SELETORES */
 
 .toolbar {
